@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="claude:viewport-fit-sides" content="cover">
 <title>ウエディングランナー</title>
+<meta name="description" content="友人の結婚式は朝9:45。深夜0時、礼服で浜松を出発して徳島の式場まで走り抜けろ！">
+<meta property="og:title" content="ウエディングランナー｜9:45までに徳島へ走れ！">
+<meta property="og:description" content="深夜0時、礼服で浜松を出発。ご当地グルメで体力を回復しながら、徳島の結婚式場を目指す約2分半のミニゲーム。">
+<meta property="og:type" content="website">
+<!-- og:image は公開URLが決まったら絶対URLで入れる（例: https://〇〇/og.png） -->
 <style>
 /* VOICE occasion: a silly party game for a LINE group
    IDEA a night highway run from Hamamatsu to Tokushima, sky turning to morning
@@ -60,6 +65,7 @@ h1 small{display:block;font-size:14px;color:var(--gold);font-weight:600;margin-b
       ぶつかると転んで <b>+5分</b>。体力が0になると休憩で <b>+30分</b>。<br>
       ご当地グルメを食べて体力を回復しよう。
     </div>
+    <button class="btn sub" id="sndBtn1">音: ON</button>
     <p class="note" id="bestNote"></p>
   </div>
 </div>
@@ -68,6 +74,7 @@ h1 small{display:block;font-size:14px;color:var(--gold);font-weight:600;margin-b
   <div class="card">
     <h1>一時停止</h1>
     <button class="btn" id="resumeBtn">再開</button>
+    <button class="btn sub" id="sndBtn2">音: ON</button>
     <button class="btn sub" id="quitBtn">タイトルへ</button>
   </div>
 </div>
@@ -175,12 +182,13 @@ addEventListener('resize', resize); resize();
 
 // ===== 音（タップ後に有効） =====
 let ac = null;
-function beep(f1,f2,dur,type='square',vol=.06){
-  if(!ac) return;
-  const o=ac.createOscillator(), g=ac.createGain(), t=ac.currentTime;
+let master = null, soundOn = true;
+function beep(f1,f2,dur,type='square',vol=.06,at=0){
+  if(!ac || !soundOn) return;
+  const o=ac.createOscillator(), g=ac.createGain(), t=at||ac.currentTime;
   o.type=type; o.frequency.setValueAtTime(f1,t); o.frequency.exponentialRampToValueAtTime(f2,t+dur);
   g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.001,t+dur);
-  o.connect(g).connect(ac.destination); o.start(t); o.stop(t+dur);
+  o.connect(g).connect(master); o.start(t); o.stop(t+dur);
 }
 const SFX = {
   jump:()=>beep(420,760,.12), jump2:()=>beep(560,980,.12),
@@ -188,7 +196,42 @@ const SFX = {
   hit:()=>beep(220,70,.3,'sawtooth',.07), bell:()=>{[1047,1319,1568].forEach((f,i)=>setTimeout(()=>beep(f,f*.99,.6,'sine',.09),i*180))},
   area:()=>{beep(523,523,.1,'triangle',.07); setTimeout(()=>beep(784,784,.15,'triangle',.07),110)},
 };
-function initAudio(){ try{ if(!ac) ac = new (window.AudioContext||window.webkitAudioContext)(); if(ac.state==='suspended') ac.resume(); }catch(e){} }
+function initAudio(){ try{ if(!ac){ ac = new (window.AudioContext||window.webkitAudioContext)(); master = ac.createGain(); master.connect(ac.destination); } if(ac.state==='suspended') ac.resume(); }catch(e){} }
+
+// ===== BGM（コードで作ったオリジナル曲。C→Am→F→G の進行） =====
+const mf = n => 440*Math.pow(2,(n-69)/12);
+// 1マス = 8分音符。0 は休み
+const MEL = [67,72,76,79, 76,72,76,79,  69,72,76,81, 79,76,72,76,  65,69,72,77, 76,72,69,72,  67,71,74,79, 77,74,71,74,
+             76,0,79,0, 84,0,83,81,  81,0,76,0, 72,0,74,76,  77,0,81,0, 84,0,81,77,  79,0,77,0, 76,0,74,0];
+const BAS = [48,55,45,52,41,48,43,50, 48,55,45,52,41,48,43,50];
+const bgm = { timer:0, step:0, next:0 };
+function bgmStop(){ clearInterval(bgm.timer); bgm.timer = 0; }
+function bgmStart(){
+  bgmStop(); if (!ac || !soundOn) return;
+  bgm.step = 0; bgm.next = ac.currentTime + .08;
+  bgm.timer = setInterval(() => {
+    if (mode !== 'play') return;
+    const bpm = 150 + (G ? G.ai*4 : 0), e = 60/bpm/2;
+    if (bgm.next < ac.currentTime) bgm.next = ac.currentTime + .02;
+    while (bgm.next < ac.currentTime + .15){
+      const i = bgm.step % MEL.length, n = MEL[i];
+      if (n) beep(mf(n), mf(n)*.998, e*.9, 'square', .022, bgm.next);
+      if (i % 4 === 0) beep(mf(BAS[(i/4)%BAS.length]), mf(BAS[(i/4)%BAS.length]), e*1.8, 'triangle', .07, bgm.next);
+      if (i % 2 === 1) beep(2400, 1800, .03, 'square', .006, bgm.next);
+      bgm.next += e; bgm.step++;
+    }
+  }, 30);
+}
+function fanfare(){
+  if (!ac || !soundOn) return; const t = ac.currentTime + .05;
+  [[72,0],[76,.14],[79,.28],[84,.42]].forEach(([n,d]) => beep(mf(n), mf(n), .16, 'square', .05, t+d));
+  [72,76,79,84].forEach(n => beep(mf(n), mf(n)*.999, 1.4, 'triangle', .05, t+.6));
+}
+function setSound(on){
+  soundOn = on; store.set('wr_sound', on);
+  ['sndBtn1','sndBtn2'].forEach(id => $(id).textContent = '音: ' + (on ? 'ON' : 'OFF'));
+  if (!on) bgmStop();
+}
 
 // ===== 保存（端末内） =====
 const store = {
@@ -361,7 +404,7 @@ function update(dt){
     if (G.ai + 1 < AREAS.length){
       G.penalty += 0; G.ai++; G.at = 0; G.banner = 2.6; G.nextOb = 1.6; SFX.area();
     } else {
-      G.at = CFG.areaSec; G.goal = 2.2; SFX.bell(); p.y = GY; p.vy = 0;
+      G.at = CFG.areaSec; G.goal = 2.2; bgmStop(); fanfare(); setTimeout(SFX.bell, 900); p.y = GY; p.vy = 0;
     }
   }
 }
@@ -425,6 +468,61 @@ function drawScenery(m, sc){
       }
     }
   }
+}
+
+// エリアごとの名所（画面の右から左へ1回通り過ぎる）
+const LANDMARK = ['tower','tram','castle','wheel','pagoda','port','onion',''];
+function drawLandmark(m){
+  const kind = LANDMARK[G.ai]; if (!kind) return;
+  const night = m < 330 ? 1 : m < 420 ? 1-(m-330)/90 : 0;
+  const x = VW + 120 - Math.min(1, G.at/CFG.areaSec)*(VW + 360), b = GY;
+  if (x < -200 || x > VW + 200) return;
+  const sil = mixHex('#353e88', '#8aa3c4', 1-night), lit = `rgba(255,214,120,${.85*night})`;
+  ctx.save(); ctx.fillStyle = sil; ctx.strokeStyle = sil;
+  let name = '';
+  if (kind==='tower'){ name='浜松の高層ビル';
+    ctx.beginPath(); ctx.moveTo(x-22,b); ctx.lineTo(x-22,b-180); ctx.quadraticCurveTo(x,b-215,x+22,b-180); ctx.lineTo(x+22,b); ctx.fill();
+    ctx.fillStyle = lit; for (let y=b-170;y<b-10;y+=14) ctx.fillRect(x-14,y,28,3);
+    // ピアノの鍵盤の看板
+    ctx.fillStyle='#fff'; ctx.fillRect(x-60,b-60,40,18); ctx.fillStyle='#111'; for (let i=0;i<5;i++) if (i!==2) ctx.fillRect(x-56+i*8,b-60,4,10);
+  }
+  if (kind==='tram'){ name='路面電車';
+    ctx.fillStyle='#e9e2c8'; roundRect(x-50,b-42,100,34,6); ctx.fill(); ctx.fillStyle='#3a9a5b'; ctx.fillRect(x-50,b-22,100,10);
+    ctx.fillStyle = night>.3 ? '#ffe39a' : '#9fc7e0'; for (let i=0;i<5;i++) ctx.fillRect(x-44+i*18,b-37,13,11);
+    ctx.fillStyle='#222'; ctx.beginPath(); ctx.arc(x-30,b-8,6,0,7); ctx.arc(x+30,b-8,6,0,7); ctx.fill();
+    ctx.strokeStyle='#666'; ctx.lineWidth=1.5; ctx.beginPath(); ctx.moveTo(x,b-42); ctx.lineTo(x+10,b-60); ctx.moveTo(-50,b-62); ctx.lineTo(VW+50,b-62); ctx.stroke();
+  }
+  if (kind==='castle'){ name='名古屋城';
+    ctx.beginPath(); ctx.moveTo(x-70,b); ctx.lineTo(x-58,b-40); ctx.lineTo(x+58,b-40); ctx.lineTo(x+70,b); ctx.fill();
+    const tier=(w,y,h)=>{ ctx.fillRect(x-w*.8,y-h,w*1.6,h); ctx.beginPath(); ctx.moveTo(x-w-8,y-h); ctx.lineTo(x,y-h-16); ctx.lineTo(x+w+8,y-h); ctx.fill(); };
+    tier(50,b-40,24); tier(40,b-80,22); tier(30,b-118,20); tier(20,b-154,16);
+    ctx.fillStyle='#f2c14e'; ctx.beginPath(); ctx.ellipse(x-18,b-178,4,8,-.4,0,7); ctx.ellipse(x+18,b-178,4,8,.4,0,7); ctx.fill();
+    ctx.fillStyle = lit; for (let i=-2;i<=2;i++) ctx.fillRect(x+i*14-3,b-60,6,8);
+  }
+  if (kind==='wheel'){ name='観覧車';
+    const cy=b-100, r=78, rot=G.at*.2; ctx.lineWidth=3; ctx.beginPath(); ctx.arc(x,cy,r,0,7); ctx.stroke();
+    ctx.lineWidth=1.5; for (let i=0;i<12;i++){ const a=rot+i*Math.PI/6; ctx.beginPath(); ctx.moveTo(x,cy); ctx.lineTo(x+Math.cos(a)*r,cy+Math.sin(a)*r); ctx.stroke();
+      ctx.fillStyle = i%3 ? sil : '#e0607e'; ctx.fillRect(x+Math.cos(a)*r-5,cy+Math.sin(a)*r,10,10); }
+    ctx.fillStyle=sil; ctx.beginPath(); ctx.moveTo(x-40,b); ctx.lineTo(x,cy); ctx.lineTo(x+40,b); ctx.lineTo(x+30,b); ctx.lineTo(x,cy+20); ctx.lineTo(x-30,b); ctx.fill();
+  }
+  if (kind==='pagoda'){ name='五重塔';
+    for (let i=0;i<5;i++){ const y=b-i*34, w=48-i*6; ctx.fillRect(x-w*.55,y-26,w*1.1,26); ctx.beginPath(); ctx.moveTo(x-w-10,y-22); ctx.quadraticCurveTo(x,y-40,x+w+10,y-22); ctx.lineTo(x+w-4,y-30); ctx.lineTo(x-w+4,y-30); ctx.fill(); }
+    ctx.fillRect(x-2,b-210,4,44); for (let i=0;i<6;i++) ctx.fillRect(x-6,b-200+i*6,12,2);
+  }
+  if (kind==='port'){ name='ポートタワー';
+    ctx.fillStyle = night>.5 ? '#b8314a' : '#d93b52';
+    ctx.beginPath(); ctx.moveTo(x-26,b); ctx.quadraticCurveTo(x-4,b-90,x-22,b-170); ctx.lineTo(x+22,b-170); ctx.quadraticCurveTo(x+4,b-90,x+26,b); ctx.fill();
+    ctx.strokeStyle='rgba(255,255,255,.5)'; ctx.lineWidth=1; for (let i=-3;i<=3;i++){ ctx.beginPath(); ctx.moveTo(x+i*7,b); ctx.lineTo(x-i*6,b-170); ctx.stroke(); }
+    ctx.fillStyle='#e8e8ee'; ctx.fillRect(x-26,b-184,52,14); ctx.fillRect(x-3,b-200,6,16);
+  }
+  if (kind==='onion'){ name='淡路島の玉ねぎ';
+    ctx.fillStyle = mixHex('#2f5a3a','#6fae6a',1-night); ctx.beginPath(); ctx.ellipse(x,b,120,40,0,Math.PI,0); ctx.fill();
+    ctx.fillStyle = mixHex('#8a6a3a','#e8c37a',1-night); ctx.beginPath(); ctx.moveTo(x,b-150); ctx.quadraticCurveTo(x+70,b-90,x+40,b-40); ctx.quadraticCurveTo(x,b-26,x-40,b-40); ctx.quadraticCurveTo(x-70,b-90,x,b-150); ctx.fill();
+    ctx.strokeStyle='rgba(120,80,30,.5)'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(x,b-148); ctx.quadraticCurveTo(x+30,b-90,x,b-34); ctx.moveTo(x,b-148); ctx.quadraticCurveTo(x-30,b-90,x,b-34); ctx.stroke();
+    ctx.fillStyle='#4f9a3e'; ctx.beginPath(); ctx.moveTo(x-4,b-148); ctx.quadraticCurveTo(x-10,b-185,x+2,b-195); ctx.quadraticCurveTo(x+2,b-170,x+4,b-148); ctx.fill();
+  }
+  ctx.restore();
+  G.lm = name ? {name, x} : null;
 }
 
 function drawGround(m, a){
@@ -523,15 +621,24 @@ function drawPlayer(){
   const air = p.y < GY - 1 || p.fall, ph = p.run;
   ctx.strokeStyle='#16161c'; ctx.lineWidth=6; ctx.lineCap='round';
   const l1 = air ? .6 : Math.sin(ph)*.8, l2 = air ? -.3 : -Math.sin(ph)*.8;
-  for (const a of [l1,l2]){ ctx.beginPath(); ctx.moveTo(0,-22); ctx.lineTo(Math.sin(a)*14, -22+Math.cos(a)*20); ctx.stroke(); }
+  // 後ろの腕と引き出物の紙袋
+  const br = air ? .9 : Math.sin(ph)*.9, bx2 = Math.sin(br)*13, by2 = -42+Math.cos(br)*13;
+  ctx.strokeStyle='#0c0c10'; ctx.lineWidth=5; ctx.beginPath(); ctx.moveTo(0,-42); ctx.lineTo(bx2,by2); ctx.stroke();
+  ctx.fillStyle='#f7f4ee'; ctx.fillRect(bx2-6,by2+2,12,12); ctx.fillStyle='#e6c66a'; ctx.fillRect(bx2-6,by2+6,12,2);
+  ctx.strokeStyle='#f7f4ee'; ctx.lineWidth=1.2; ctx.beginPath(); ctx.arc(bx2,by2+2,4,Math.PI,0); ctx.stroke();
+  ctx.strokeStyle='#16161c'; ctx.lineWidth=6;
+  for (const a of [l1,l2]){ const fx=Math.sin(a)*14, fy=-22+Math.cos(a)*20; ctx.beginPath(); ctx.moveTo(0,-22); ctx.lineTo(fx,fy); ctx.stroke();
+    ctx.fillStyle='#050507'; ctx.beginPath(); ctx.ellipse(fx+3,fy+1,6,3,0,0,7); ctx.fill(); ctx.fillStyle='rgba(255,255,255,.35)'; ctx.fillRect(fx+3,fy-1,3,1); }
   ctx.fillStyle='#16161c'; ctx.fillRect(-9,-46,18,26); // 礼服
+  ctx.fillStyle='#2a2a33'; ctx.fillRect(-9,-46,3,26);
   ctx.fillStyle='#fff'; ctx.beginPath(); ctx.moveTo(-5,-46); ctx.lineTo(5,-46); ctx.lineTo(0,-34); ctx.fill();
   ctx.fillStyle='#d9d9e6'; ctx.fillRect(-1.5,-44,3,10); // 白ネクタイ
   ctx.strokeStyle='#16161c'; ctx.lineWidth=5; const ar = air ? -1.2 : Math.sin(ph+Math.PI)*.9;
   ctx.beginPath(); ctx.moveTo(0,-42); ctx.lineTo(Math.sin(ar)*14, -42+Math.cos(ar)*14); ctx.stroke();
   ctx.fillStyle='#f1c9a5'; ctx.beginPath(); ctx.arc(1,-55,9,0,7); ctx.fill();
   ctx.fillStyle='#222'; ctx.beginPath(); ctx.arc(1,-58,9,Math.PI,0); ctx.fill(); ctx.fillRect(-8,-59,6,6);
-  ctx.fillStyle='#222'; ctx.fillRect(5,-56,2,2);
+  ctx.fillStyle='#222'; ctx.fillRect(5,-56,2,3); ctx.fillStyle='#e9a08a'; ctx.fillRect(3,-52,3,1.5);
+  ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(5,-40,2.6,0,7); ctx.fill(); ctx.fillStyle='#f2c14e'; ctx.fillRect(4.4,-40.6,1.2,1.2); // 胸の花
   if (G.st < 25){ ctx.fillStyle='#7cc8ff'; ctx.beginPath(); ctx.arc(-11,-60+((G.at*30)%8),2.2,0,7); ctx.fill(); }
   ctx.restore();
 }
@@ -582,13 +689,15 @@ function draw(){
   const [st, sb] = skyAt(m); const gr = ctx.createLinearGradient(0,0,0,GY); gr.addColorStop(0,st); gr.addColorStop(1,sb);
   ctx.fillStyle = gr; ctx.fillRect(0,0,VW,GY);
   drawScenery(m, a.sc);
+  drawLandmark(m);
   drawGround(m, a);
+  if (G.lm && LANDMARK[G.ai]) label(G.lm.name, G.lm.x, GY + 22);
   if (G.ai === AREAS.length-1 && G.at > CFG.areaSec - 6) drawChapel();
   G.items.forEach(drawItem);
   G.obs.forEach(drawOb);
   drawPlayer();
   for (const f of G.fx){ ctx.globalAlpha=Math.min(1,f.life*2); ctx.font='bold 15px sans-serif'; ctx.textAlign='center'; ctx.lineWidth=4; ctx.strokeStyle='rgba(0,0,0,.7)'; ctx.strokeText(f.s,f.x,f.y); ctx.fillStyle=f.c; ctx.fillText(f.s,f.x,f.y); ctx.globalAlpha=1; }
-  drawHUD(m);
+  if (!G.noHud) drawHUD(m);
   // エリア到着バナー
   if (G.banner > 0 || G.goal > 0){
     const t = G.goal > 0 ? 1 : Math.min(1, G.banner*2, (2.6-G.banner)*4);
@@ -635,7 +744,7 @@ function titleOf(m){
   return 'ギリギリを生きる男';
 }
 function finish(){
-  mode = 'result'; $('pause').hidden = true;
+  mode = 'result'; bgmStop(); $('pause').hidden = true;
   const m = clockMin(), [tier, text] = ending(m), title = titleOf(m), full = G.fromArea === 0;
   $('rTime').textContent = fmt(m) + '着'; $('rTier').textContent = tier; $('rText').textContent = text;
   $('rTitle').textContent = '称号「' + title + '」';
@@ -655,20 +764,22 @@ function finish(){
 
 // ===== 画面切り替え =====
 function start(i){
-  initAudio(); newGame(i); mode = 'play';
+  initAudio(); newGame(i); mode = 'play'; bgmStart();
   $('titleOv').hidden = true; $('resultOv').hidden = true; $('pauseOv').hidden = true; $('pause').hidden = false;
 }
 function toTitle(){
-  mode = 'title'; G = null; $('pause').hidden = true; $('resultOv').hidden = true; $('pauseOv').hidden = true; $('titleOv').hidden = false;
+  mode = 'title'; G = null; bgmStop(); $('pause').hidden = true; $('resultOv').hidden = true; $('pauseOv').hidden = true; $('titleOv').hidden = false;
   const b = store.get('wr_best'); $('bestNote').textContent = b != null ? '自己ベスト ' + fmt(b) + '着' : '';
 }
-function pause(){ if (mode !== 'play') return; mode = 'pause'; $('pauseOv').hidden = false; }
+function pause(){ if (mode !== 'play') return; mode = 'pause'; bgmStop(); $('pauseOv').hidden = false; }
 $('startBtn').onclick = () => start(0);
 $('areaBtn').onclick = () => { const l = $('areaList'); l.hidden = !l.hidden; };
 $('areaList').innerHTML = AREAS.map((a,i) => `<button data-i="${i}">${a.n}<span>${fmt(a.start)}〜</span></button>`).join('');
 $('areaList').onclick = e => { const b = e.target.closest('button'); if (b) start(+b.dataset.i); };
 $('pause').onclick = pause;
-$('resumeBtn').onclick = () => { mode = 'play'; $('pauseOv').hidden = true; last = 0; };
+$('resumeBtn').onclick = () => { mode = 'play'; $('pauseOv').hidden = true; last = 0; bgmStart(); };
+$('sndBtn1').onclick = $('sndBtn2').onclick = () => { initAudio(); setSound(!soundOn); };
+setSound(store.get('wr_sound') !== false);
 $('quitBtn').onclick = toTitle;
 $('againBtn').onclick = () => start(G ? G.fromArea : 0);
 $('backBtn').onclick = toTitle;
