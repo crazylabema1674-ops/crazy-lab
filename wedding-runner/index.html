@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="claude:viewport-fit-sides" content="cover">
 <title>ウエディングランナー</title>
-<meta name="description" content="友人の結婚式は朝9:45。深夜0時、礼服で浜松を出発して徳島の式場まで走り抜けろ！">
-<meta property="og:title" content="ウエディングランナー｜9:45までに徳島へ走れ！">
-<meta property="og:description" content="深夜0時、礼服で浜松を出発。ご当地グルメで体力を回復しながら、徳島の結婚式場を目指す約2分半のミニゲーム。">
+<meta name="description" content="結婚式場行きのバスは朝9:45発。深夜0時、礼服で浜松を出発して徳島のバス乗り場まで走り抜けろ！">
+<meta property="og:title" content="ウエディングランナー｜9:45発のバスに間に合え！">
+<meta property="og:description" content="深夜0時、礼服で浜松を出発。ご当地グルメで体力を回復しながら、徳島で9:45発の式場行きバスを目指す約2分半のミニゲーム。">
 <meta property="og:type" content="website">
 <!-- og:image は公開URLが決まったら絶対URLで入れる（例: https://〇〇/og.png） -->
 <style>
@@ -56,7 +56,7 @@ h1 small{display:block;font-size:14px;color:var(--gold);font-weight:600;margin-b
   <div class="card">
     <span class="proto">試作版</span>
     <h1><small>浜松 → 徳島 360km</small>ウエディングランナー</h1>
-    <p class="lead">友人の結婚式は朝 <b>9:45</b>。<br>深夜0時、礼服で浜松を走り出せ！</p>
+    <p class="lead">友人の結婚式場へ向かうバスは<br>徳島を朝 <b>9:45</b> に発車。<br>深夜0時、礼服で浜松を走り出せ！</p>
     <button class="btn" id="startBtn">浜松から出発</button>
     <button class="btn sub" id="areaBtn">エリアを選ぶ</button>
     <div class="areas" id="areaList" hidden></div>
@@ -82,7 +82,7 @@ h1 small{display:block;font-size:14px;color:var(--gold);font-weight:600;margin-b
 <div class="ov" id="resultOv" hidden>
   <div class="card">
     <div id="rFrom" class="note" style="margin:0"></div>
-    <div style="font-size:14px;color:#cfd4f5">徳島の式場に到着</div>
+    <div style="font-size:14px;color:#cfd4f5">式場行きバス乗り場に到着</div>
     <div class="big" id="rTime">9:00</div>
     <div class="tier" id="rTier"></div>
     <p class="lead" id="rText" style="margin:4px 0 0"></p>
@@ -162,6 +162,7 @@ const AREAS = [
   {n:'鳴門〜徳島市',  start:480,  sc:'tokushima',g:'#4f5560',speed:320,gap:[1.0,1.7], obs:['yuzu','yuzu','sudachi','uzu','odori','yuzu'], items:['ramen','kintoki','fishkatsu'], rows:['yuzu','odori']},
 ];
 const GOAL_MIN = 540; // ノーミス到着 9:00
+const GOAL_SEC = 3.4;  // ゴール演出の長さ（秒）
 
 // ===== 画面 =====
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
@@ -221,6 +222,10 @@ function bgmStart(){
       bgm.next += e; bgm.step++;
     }
   }, 30);
+}
+function sadSound(){
+  if (!ac || !soundOn) return; const t = ac.currentTime + .05;
+  [[67,0],[66,.3],[65,.6],[64,.9]].forEach(([n,d]) => beep(mf(n), mf(n)*.97, .4, 'triangle', .07, t+d));
 }
 function fanfare(){
   if (!ac || !soundOn) return; const t = ac.currentTime + .05;
@@ -331,6 +336,8 @@ function update(dt){
   G.banner = Math.max(0, G.banner-dt); G.hint = Math.max(0, G.hint-dt);
   G.fx.forEach(f => { f.life -= dt; f.y -= 30*dt; }); G.fx = G.fx.filter(f=>f.life>0);
 
+  // 9:45を過ぎたらバスが発車して走り去る
+  if (clockMin() >= CFG.deadline) G.busT = (G.busT||0) + dt;
   // 休憩中（体力0）
   if (G.rest > 0){
     G.rest -= dt;
@@ -404,7 +411,8 @@ function update(dt){
     if (G.ai + 1 < AREAS.length){
       G.penalty += 0; G.ai++; G.at = 0; G.banner = 2.6; G.nextOb = 1.6; SFX.area();
     } else {
-      G.at = CFG.areaSec; G.goal = 2.2; bgmStop(); fanfare(); setTimeout(SFX.bell, 900); p.y = GY; p.vy = 0;
+      G.at = CFG.areaSec; G.goal = GOAL_SEC; G.late = clockMin() > CFG.deadline; bgmStop(); p.y = GY; p.vy = 0;
+      if (G.late) sadSound(); else { fanfare(); setTimeout(SFX.bell, 1500); }
     }
   }
 }
@@ -430,7 +438,7 @@ function drawScenery(m, sc){
     for (let i=0;i<40;i++){ const x=((i*137.5 - G.dist*.02)%VW+VW)%VW, y=(i*61)%180+10; ctx.fillRect(x,y,1.6,1.6); } }
   // 月・太陽
   if (m < 380){ ctx.fillStyle=`rgba(255,246,210,${night})`; ctx.beginPath(); ctx.arc(VW*.62, 120, 16, 0, 7); ctx.fill(); }
-  if (m > 340){ const t=Math.min(1,(m-340)/180); ctx.fillStyle='#ffd36b'; ctx.beginPath(); ctx.arc(VW*.22, 250 - t*190, 24, 0, 7); ctx.fill(); }
+  if (m > 340){ const t=Math.min(1,(m-340)/180); ctx.fillStyle='#ffd36b'; ctx.beginPath(); ctx.arc(VW*.3, 250 - t*125, 24, 0, 7); ctx.fill(); }
   // 遠景
   const far = mixHex('#1c2148', '#7fa6c9', 1-night), near = mixHex('#141834', '#5d7a8e', 1-night);
   if (sc==='hills' || sc==='road'){
@@ -605,7 +613,7 @@ function drawItem(it){
 }
 
 function drawPlayer(){
-  const p = G.p; if (p.inv>0 && !G.rest && Math.floor(p.inv*12)%2) return;
+  const p = G.p; if (G.boarded) return; if (p.inv>0 && !G.rest && Math.floor(p.inv*12)%2) return;
   const x = p.x, y = p.y;
   ctx.save(); ctx.translate(x, y);
   // 影
@@ -643,14 +651,38 @@ function drawPlayer(){
   ctx.restore();
 }
 
-function drawChapel(){
-  const x = G.p.x + 60 + Math.max(0, (CFG.areaSec - G.at))*area().speed;
-  if (x > VW + 200) return;
-  ctx.fillStyle='#fbf7ef'; ctx.fillRect(x, GY-110, 90, 110); ctx.beginPath(); ctx.moveTo(x-8,GY-110); ctx.lineTo(x+45,GY-150); ctx.lineTo(x+98,GY-110); ctx.fill();
-  ctx.fillRect(x+38, GY-190, 14, 42); ctx.fillStyle='#e0b43a'; ctx.fillRect(x+44, GY-205, 2, 16); ctx.fillRect(x+38, GY-200, 14, 2);
-  ctx.fillStyle='#8b5a3a'; ctx.beginPath(); ctx.moveTo(x+32,GY); ctx.lineTo(x+32,GY-38); ctx.arc(x+45,GY-38,13,Math.PI,0); ctx.lineTo(x+58,GY); ctx.fill();
-  ctx.fillStyle='#ff7aa2'; ctx.fillRect(x-60, GY-64, 52, 22); ctx.fillStyle='#fff'; ctx.font='bold 12px sans-serif'; ctx.textAlign='center'; ctx.fillText('祝 ご結婚', x-34, GY-48);
-  ctx.fillStyle='#ccc'; ctx.fillRect(x-36, GY-42, 3, 42);
+// ゴール: 式場行きバス乗り場。バスは時計が9:45になると発車する
+function drawBusStop(){
+  const stop = G.p.x + 30 + Math.max(0, (CFG.areaSec - G.at))*area().speed;
+  const e = G.goal > 0 ? GOAL_SEC - G.goal : 0;
+  if (G.goal > 0 && !G.late && e > .5) G.boarded = true;
+  let bx = stop - 20;
+  if (G.busT) bx += 90*G.busT*G.busT;                     // 9:45過ぎ: 走り去る
+  else if (G.goal > 0 && e > 1.3) bx += 120*(e-1.3)*(e-1.3); // 乗車後に発車
+  // 乗り場の標識
+  const sx = stop - 62;
+  if (sx < VW + 60){
+    ctx.fillStyle='#bbb'; ctx.fillRect(sx-2, GY-78, 4, 78);
+    ctx.fillStyle='#2a6fd6'; ctx.beginPath(); ctx.arc(sx, GY-86, 17, 0, 7); ctx.fill();
+    ctx.fillStyle='#fff'; ctx.font='bold 10px sans-serif'; ctx.textAlign='center'; ctx.fillText('のりば', sx, GY-82);
+    ctx.fillStyle='#fff'; ctx.fillRect(sx-30, GY-64, 60, 26); ctx.fillStyle='#222'; ctx.font='bold 9px sans-serif';
+    ctx.fillText('式場行き', sx, GY-53); ctx.fillStyle='#d6334f'; ctx.fillText('9:45 発', sx, GY-42);
+  }
+  // バス
+  if (bx > VW + 20) return;
+  const w = 160, h = 64, y = GY - 10;
+  ctx.fillStyle='#fbfaf6'; roundRect(bx, y-h, w, h, 10); ctx.fill();
+  ctx.fillStyle='#ff7aa2'; ctx.fillRect(bx, y-22, w, 8);
+  ctx.fillStyle='#9fc7e0'; for (let i=0;i<4;i++) ctx.fillRect(bx+44+i*26, y-h+8, 20, 18);
+  ctx.fillRect(bx+w-14, y-h+8, 10, 26);
+  // ドア（乗車時は開く）
+  const open = G.goal > 0 && !G.late && e < 1.3;
+  ctx.fillStyle = open ? '#2b2b33' : '#c9d6e0'; ctx.fillRect(bx+12, y-h+8, 22, h-8);
+  if (!open){ ctx.fillStyle='#9fc7e0'; ctx.fillRect(bx+15, y-h+12, 7, 22); ctx.fillRect(bx+24, y-h+12, 7, 22); }
+  ctx.fillStyle='#d6334f'; ctx.font='bold 11px sans-serif'; ctx.textAlign='center'; ctx.fillText('祝 結婚式場行き', bx+100, y-30);
+  ctx.fillStyle='#222'; ctx.beginPath(); ctx.arc(bx+34, y+2, 11, 0, 7); ctx.arc(bx+w-30, y+2, 11, 0, 7); ctx.fill();
+  ctx.fillStyle='#999'; ctx.beginPath(); ctx.arc(bx+34, y+2, 4, 0, 7); ctx.arc(bx+w-30, y+2, 4, 0, 7); ctx.fill();
+  if (G.busT || (G.goal > 0 && e > 1.3)){ ctx.fillStyle='rgba(200,200,200,.6)'; ctx.beginPath(); ctx.arc(bx-8, y-4, 6, 0, 7); ctx.arc(bx-18, y-8, 4, 0, 7); ctx.fill(); }
 }
 
 function roundRect(x,y,w,h,r){ ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x,y,w,h,r) : ctx.rect(x,y,w,h); }
@@ -668,7 +700,7 @@ function drawHUD(m){
   ctx.textAlign='right'; ctx.fillStyle='rgba(0,0,0,.45)'; roundRect(rx-130, 10, 134, 46, 8); ctx.fill();
   ctx.fillStyle = left < 0 ? '#ff6b6b' : '#fff'; ctx.font='bold 24px sans-serif'; ctx.fillText(fmt(m), rx, 36);
   ctx.font='11px sans-serif'; ctx.fillStyle = left < 30 ? '#ffb3b3' : '#d6dbff';
-  ctx.fillText(left >= 0 ? '9:45まで あと ' + fmt(left) : '遅刻中… ' + fmt(-left) + ' オーバー', rx, 51);
+  ctx.fillText(left >= 0 ? 'バス発車まで あと ' + fmt(left) : 'バスは発車済み… +' + fmt(-left), rx, 51);
   // 進み具合
   const px1 = 20, px2 = VW - 20, py = 70, tot = AREAS.length;
   const prog = (G.ai + Math.min(1, G.at/CFG.areaSec)) / tot;
@@ -692,7 +724,7 @@ function draw(){
   drawLandmark(m);
   drawGround(m, a);
   if (G.lm && LANDMARK[G.ai]) label(G.lm.name, G.lm.x, GY + 22);
-  if (G.ai === AREAS.length-1 && G.at > CFG.areaSec - 6) drawChapel();
+  if (G.ai === AREAS.length-1 && G.at > CFG.areaSec - 6) drawBusStop();
   G.items.forEach(drawItem);
   G.obs.forEach(drawOb);
   drawPlayer();
@@ -703,8 +735,8 @@ function draw(){
     const t = G.goal > 0 ? 1 : Math.min(1, G.banner*2, (2.6-G.banner)*4);
     ctx.globalAlpha = t; ctx.fillStyle='rgba(13,18,48,.8)'; ctx.fillRect(0, 130, VW, 62);
     ctx.fillStyle='#f2c14e'; ctx.font='bold 13px sans-serif'; ctx.textAlign='center';
-    ctx.fillText(G.goal>0 ? 'ゴール！' : (G.ai===G.fromArea ? 'スタート' : '到着') + '  ' + fmt(m), VW/2, 152);
-    ctx.fillStyle='#fff'; ctx.font='bold 24px sans-serif'; ctx.fillText(G.goal>0 ? '徳島の式場に到着！' : a.n, VW/2, 180); ctx.globalAlpha=1;
+    ctx.fillText((G.goal>0 ? 'バス乗り場に到着' : G.ai===G.fromArea ? 'スタート' : '到着') + '  ' + fmt(m), VW/2, 152);
+    ctx.fillStyle='#fff'; ctx.font='bold 24px sans-serif'; ctx.fillText(G.goal>0 ? (G.late ? 'バスが行ってしまった…' : 'バスに乗れた！') : a.n, VW/2, 180); ctx.globalAlpha=1;
   }
   if (G.hint > 0){ ctx.globalAlpha=Math.min(1,G.hint); ctx.fillStyle='#fff'; ctx.font='bold 18px sans-serif'; ctx.textAlign='center'; ctx.lineWidth=4; ctx.strokeStyle='rgba(0,0,0,.6)';
     const s='タップでジャンプ！ 空中でもう一度で2段ジャンプ'; ctx.strokeText(s, VW/2, 222); ctx.fillText(s, VW/2, 222); ctx.globalAlpha=1; }
@@ -729,17 +761,18 @@ function loop(t){
 
 // ===== 結果 =====
 function ending(m){
-  if (m <= 9*60+15) return ['余裕で受付！', '「早っ！もう着いたん？」と友人に驚かれる。ご祝儀もしわひとつない。'];
-  if (m <= CFG.deadline) return ['ギリギリセーフ！', '汗だくのまま受付へ滑り込み、何事もなかった顔で着席。'];
-  return ['遅刻…', '挙式は終わっていた。披露宴からこっそり参加して、乾杯だけは間に合った。'];
+  if (m <= 9*60+15) return ['余裕でバスに乗車！', '一番乗りで窓際の席を確保。「早っ！もう着いたん？」と友人に驚かれる。'];
+  if (m <= CFG.deadline) return ['ギリギリ乗車！', 'ドアが閉まる寸前に滑り込み。汗だくのまま、何事もなかった顔で式場へ。'];
+  return ['バスに乗り遅れた…', '目の前でバスが発車。タクシーで追いかけ、披露宴の乾杯だけは間に合った。'];
 }
 function titleOf(m){
-  if (G.hits===0 && G.col===0) return '新幹線より速い男';
   if (m > CFG.deadline && G.col >= 2) return '休憩しすぎの男';
-  if (m > CFG.deadline) return '披露宴から参加の男';
+  if (m > CFG.deadline) return 'バスに置いていかれた男';
+  if (G.hits===0 && G.col===0) return '新幹線より速い男';
   if (G.onionHits >= 3) return '玉ねぎに愛された男';
   if (G.eaten.length >= 25) return '食い倒れランナー';
   if (G.col >= 1) return '一度バテても諦めない男';
+  if (m >= 9*60+40) return 'ドアに挟まれかけた男';
   if (m <= 9*60+15) return '余裕のある大人の男';
   return 'ギリギリを生きる男';
 }
@@ -756,7 +789,7 @@ function finish(){
   if (full && (best == null || m < best)){ best = m; store.set('wr_best', m); $('rBest').textContent = '自己ベスト更新！'; }
   else $('rBest').textContent = best != null ? '自己ベスト ' + fmt(best) + '着' : '';
   const url = SHARE_URL || location.href.split('#')[0].split('?')[0];
-  const msg = '🏃‍♂️ウエディングランナー\n徳島に ' + fmt(m) + '着！' + tier + (full ? '' : '（' + AREAS[G.fromArea].n + 'から）') +
+  const msg = '🏃‍♂️ウエディングランナー\n式場行きバス乗り場に ' + fmt(m) + '着！' + tier + (full ? '' : '（' + AREAS[G.fromArea].n + 'から）') +
     '\n称号「' + title + '」\n転んだ ' + G.hits + '回／バテた ' + G.col + '回／ご当地グルメ ' + G.eaten.length + '品\n👉 ' + url;
   $('shareBtn').href = 'https://line.me/R/share?text=' + encodeURIComponent(msg);
   $('resultOv').hidden = false;
