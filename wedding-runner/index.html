@@ -137,6 +137,7 @@ const OB = {
   yuzu:   {n:'ゆず',       t:'roll',   s:'ball', c:'#f6d02f', r:15, vx:100, leaf:1},
   sudachi:{n:'すだち',     t:'roll',   s:'ball', c:'#4caf3e', r:10, vx:170, leaf:1},
   uzu:    {n:'渦潮',       t:'hole',   w:100},
+  kawa:   {n:'新町川',     t:'hole',   w:90},
   odori:  {n:'阿波踊り',   t:'static', s:'dancer',c:'#3f63c9',w:22, h:52, vx:40},
 };
 // ===== ご当地グルメ（回復アイテム） =====
@@ -158,11 +159,11 @@ const AREAS = [
   {n:'鈴鹿〜滋賀',    start:195,  sc:'hills', g:'#2e3a2e', speed:280, gap:[1.3,2.2], obs:['tanuki','tanuki','deer','deer','cone'], items:['omigyu','dango'], rows:[]},
   {n:'京都〜大阪',    start:270,  sc:'city',  g:'#3d3440', speed:290, gap:[1.2,2.0], obs:['takoyaki','takoyaki','yatsu','ebi','tanuki'], items:['butaman','kushikatsu'], rows:['takoyaki']},
   {n:'神戸・明石',    start:330,  sc:'bridge',g:'#5b5f6e', speed:300, gap:[1.15,1.9],obs:['kamome','octo','octo','gap','takoyaki'], items:['akashiyaki','sobameshi'], rows:[]},
-  {n:'淡路島',        start:405,  sc:'sea',   g:'#6d5a3c', speed:310, gap:[1.05,1.8],obs:['onion','onion','onion','kamome','octo'], items:['burger','soup'], rows:['onion','onion']},
-  {n:'鳴門〜徳島市',  start:480,  sc:'tokushima',g:'#4f5560',speed:320,gap:[1.0,1.7], obs:['yuzu','yuzu','sudachi','uzu','odori','yuzu'], items:['ramen','kintoki','fishkatsu'], rows:['yuzu','odori']},
+  {n:'淡路島〜鳴門',  start:405,  sc:'sea',   g:'#6d5a3c', speed:310, gap:[1.05,1.8],obs:['onion','onion','onion','kamome','octo','uzu'], items:['burger','soup'], rows:['onion','onion']},
+  {n:'徳島市',        start:480,  sc:'tokushima',g:'#4f5560',speed:320,gap:[1.0,1.7], obs:['yuzu','yuzu','sudachi','kawa','odori','yuzu'], items:['ramen','kintoki','fishkatsu'], rows:['yuzu','odori']},
 ];
 const GOAL_MIN = 540; // ノーミス到着 9:00
-const GOAL_SEC = 3.4;  // ゴール演出の長さ（秒）
+const GOAL_SEC = 6.4;  // ゴール演出の長さ（秒）。乗り遅れ時は3.4秒
 
 // ===== 画面 =====
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
@@ -347,6 +348,13 @@ function update(dt){
   // ゴール演出
   if (G.goal > 0){
     G.goal -= dt;
+    const e = G.goalLen - G.goal;
+    if (!G.late){ // ドアが開く→歩いて近づく→乗り込む→ドアが閉まる→発車
+      const dx = (G.doorX ?? p.x) - p.x - 4;
+      if (e > .6 && e < 2.6){ p.dx = dx*(e-.6)/2; p.run += dt*7; }
+      else if (e >= 2.6){ p.dx = dx; p.climb = Math.min(1, (e-2.6)/.7); }
+      if (e >= 3.3) G.boarded = true;
+    }
     if (G.goal <= 0) finish();
     return;
   }
@@ -411,8 +419,8 @@ function update(dt){
     if (G.ai + 1 < AREAS.length){
       G.penalty += 0; G.ai++; G.at = 0; G.banner = 2.6; G.nextOb = 1.6; SFX.area();
     } else {
-      G.at = CFG.areaSec; G.goal = GOAL_SEC; G.late = clockMin() > CFG.deadline; bgmStop(); p.y = GY; p.vy = 0;
-      if (G.late) sadSound(); else { fanfare(); setTimeout(SFX.bell, 1500); }
+      G.at = CFG.areaSec; G.late = clockMin() > CFG.deadline; G.goalLen = G.goal = G.late ? 3.4 : GOAL_SEC; bgmStop(); p.y = GY; p.vy = 0; p.inv = 0; p.stumble = 0;
+      if (G.late) sadSound(); else { fanfare(); setTimeout(SFX.bell, 3700/TIME_SCALE); }
     }
   }
 }
@@ -446,24 +454,29 @@ function drawScenery(m, sc){
     for (let x=0;x<=VW+40;x+=40){ const w=(x + G.dist*.1)/140; ctx.lineTo(x, GY-60-Math.sin(w)*40-Math.sin(w*2.3)*18); }
     ctx.lineTo(VW,GY); ctx.fill();
   }
-  if (sc==='sea' || sc==='bridge' || sc==='tokushima'){
+  if (sc==='sea' || sc==='bridge'){
     ctx.fillStyle = mixHex('#0d2747','#2f7fb8',1-night); ctx.fillRect(0, GY-70, VW, 70);
     ctx.fillStyle = far; // 島
     for (let i=0;i<3;i++){ const x=((i*420 - G.dist*.08)%1260+1260)%1260-200; ctx.beginPath(); ctx.ellipse(x, GY-70, 160, 34, 0, Math.PI, 0); ctx.fill(); }
   }
-  if (sc==='tokushima'){ // 眉山
-    ctx.fillStyle = mixHex('#1f3a2a','#4f8a5a',1-night); ctx.beginPath(); ctx.ellipse(VW*.7 - (G.at*2), GY-60, 260, 70, 0, Math.PI, 0); ctx.fill();
+  if (sc==='tokushima'){ // 眉山（眉の形をした横長の山）
+    const mx = VW*.62 - G.at*3;
+    ctx.fillStyle = mixHex('#1f3a2a','#4f8a5a',1-night); ctx.beginPath(); ctx.moveTo(mx-360,GY-40);
+    ctx.bezierCurveTo(mx-240,GY-150,mx+60,GY-175,mx+200,GY-120); ctx.bezierCurveTo(mx+280,GY-90,mx+340,GY-60,mx+400,GY-40); ctx.fill();
+    ctx.fillStyle = mixHex('#2a4a34','#6aa36e',1-night); ctx.beginPath(); ctx.ellipse(mx-40,GY-120,90,26,-.15,Math.PI,0); ctx.fill();
+    label('眉山', mx-40, GY-150);
   }
-  if (sc==='bridge' || sc==='tokushima'){
+  if (sc==='bridge'){
     // 吊り橋の塔とケーブル
     ctx.strokeStyle = mixHex('#8f96b8','#e8eef6',1-night); ctx.fillStyle = ctx.strokeStyle; ctx.lineWidth = 2;
     const off = ((-G.dist*.35)%600+600)%600;
     for (let i=-1;i<3;i++){ const x=off+i*600; ctx.fillRect(x-5, GY-200, 10, 200);
       ctx.beginPath(); ctx.moveTo(x-300,GY-40); ctx.quadraticCurveTo(x-150,GY-30,x,GY-195); ctx.quadraticCurveTo(x+150,GY-30,x+300,GY-40); ctx.stroke(); }
   }
-  if (sc==='city' || sc==='road'){
-    const n = sc==='city' ? 1 : .5;
+  if (sc==='city' || sc==='road' || sc==='tokushima'){
+    const n = sc==='road' ? .5 : sc==='tokushima' ? .75 : 1;
     for (let layer=0; layer<2; layer++){
+      if (sc==='tokushima' && layer===0) continue; // 眉山が見えるよう低い街並みだけ
       const par = layer ? .45 : .22, col = layer ? near : far, base = 1000;
       const off = (G.dist*par) % base;
       for (let i=0;i<16*n;i++){
@@ -478,12 +491,27 @@ function drawScenery(m, sc){
   }
 }
 
+function drawPalms(night){ // 徳島駅前のヤシの並木
+  const off = (G.dist*.6) % 260, trunk = mixHex('#4a3a2a','#8a6a44',1-night), leaf = mixHex('#1e4a2a','#3f9a4e',1-night);
+  for (let i=-1;i<VW/260+2;i++){ const x = i*260 - off + 130;
+    ctx.strokeStyle=trunk; ctx.lineWidth=6; ctx.beginPath(); ctx.moveTo(x,GY); ctx.quadraticCurveTo(x-10,GY-50,x+4,GY-96); ctx.stroke();
+    ctx.strokeStyle=leaf; ctx.lineWidth=5; ctx.lineCap='round';
+    for (let k=0;k<6;k++){ const a=-Math.PI/2 + (k-2.5)*.55; ctx.beginPath(); ctx.moveTo(x+4,GY-96);
+      ctx.quadraticCurveTo(x+4+Math.cos(a)*26, GY-96+Math.sin(a)*26-6, x+4+Math.cos(a)*44, GY-96+Math.sin(a)*30+14); ctx.stroke(); }
+    ctx.lineCap='butt'; }
+}
+
 // エリアごとの名所（画面の右から左へ1回通り過ぎる）
-const LANDMARK = ['tower','tram','castle','wheel','pagoda','port','onion',''];
+const LANDMARK = [['tower'],['tram'],['castle'],['wheel'],['pagoda','tsutenkaku'],['port'],['onion'],['tokushimajo']];
 function drawLandmark(m){
-  const kind = LANDMARK[G.ai]; if (!kind) return;
+  const list = LANDMARK[G.ai]; G.lm = [];
+  // 名所が2つのエリアは少しずらして順番に、最後のエリアはバス停より前に通り過ぎる
+  const mul = (1 + (list.length-1)*.55) * (G.ai === AREAS.length-1 ? 1.45 : 1);
+  list.forEach((k,i) => drawLm(m, k, G.at/CFG.areaSec*mul - i*.55));
+}
+function drawLm(m, kind, f){
   const night = m < 330 ? 1 : m < 420 ? 1-(m-330)/90 : 0;
-  const x = VW + 120 - Math.min(1, G.at/CFG.areaSec)*(VW + 360), b = GY;
+  const x = VW + 120 - f*(VW + 360), b = GY;
   if (x < -200 || x > VW + 200) return;
   const sil = mixHex('#353e88', '#8aa3c4', 1-night), lit = `rgba(255,214,120,${.85*night})`;
   ctx.save(); ctx.fillStyle = sil; ctx.strokeStyle = sil;
@@ -517,6 +545,24 @@ function drawLandmark(m){
     for (let i=0;i<5;i++){ const y=b-i*34, w=48-i*6; ctx.fillRect(x-w*.55,y-26,w*1.1,26); ctx.beginPath(); ctx.moveTo(x-w-10,y-22); ctx.quadraticCurveTo(x,y-40,x+w+10,y-22); ctx.lineTo(x+w-4,y-30); ctx.lineTo(x-w+4,y-30); ctx.fill(); }
     ctx.fillRect(x-2,b-210,4,44); for (let i=0;i<6;i++) ctx.fillRect(x-6,b-200+i*6,12,2);
   }
+  if (kind==='tsutenkaku'){ name='通天閣';
+    ctx.beginPath(); ctx.moveTo(x-40,b); ctx.lineTo(x-15,b-72); ctx.lineTo(x+15,b-72); ctx.lineTo(x+40,b); ctx.lineTo(x+26,b); ctx.quadraticCurveTo(x,b-50,x-26,b); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(x-16,b-72); ctx.lineTo(x-11,b-168); ctx.lineTo(x+11,b-168); ctx.lineTo(x+16,b-72); ctx.fill();
+    ctx.strokeStyle = mixHex('#5a64a8','#c7d2e2',1-night); ctx.lineWidth=1; for (let yy=b-80; yy>b-165; yy-=12){ ctx.beginPath(); ctx.moveTo(x-14,yy); ctx.lineTo(x+14,yy-12); ctx.moveTo(x+14,yy); ctx.lineTo(x-14,yy-12); ctx.stroke(); }
+    ctx.fillStyle = sil; ctx.fillRect(x-22,b-192,44,24); ctx.beginPath(); ctx.moveTo(x-16,b-192); ctx.quadraticCurveTo(x,b-212,x+16,b-192); ctx.fill(); ctx.fillRect(x-2,b-228,4,26);
+    ctx.fillStyle = night>.3 ? '#ffd36b' : '#eef1f6'; ctx.fillRect(x-20,b-186,40,5); ctx.fillRect(x-10,b-150,20,40);
+    ctx.fillStyle = night>.3 ? '#7fd3ff' : '#cfe8ff'; ctx.beginPath(); ctx.arc(x,b-204,4,0,7); ctx.fill();
+  }
+  if (kind==='tokushimajo'){ name='徳島城';
+    const wall = mixHex('#c9c7bf','#f6f4ee',1-night), roof = mixHex('#2c3140','#4a5164',1-night);
+    ctx.fillStyle = mixHex('#55575e','#9a9ca3',1-night); ctx.beginPath(); ctx.moveTo(x-88,b); ctx.lineTo(x-66,b-50); ctx.lineTo(x+66,b-50); ctx.lineTo(x+88,b); ctx.fill(); // 石垣
+    ctx.strokeStyle='rgba(0,0,0,.18)'; ctx.lineWidth=1; for (let yy=b-8; yy>b-50; yy-=10){ ctx.beginPath(); ctx.moveTo(x-86+(b-yy)*.44,yy); ctx.lineTo(x+86-(b-yy)*.44,yy); ctx.stroke(); }
+    const tier=(w,y0,hh)=>{ ctx.fillStyle=wall; ctx.fillRect(x-w*.8,y0-hh,w*1.6,hh); ctx.fillStyle=roof; ctx.beginPath(); ctx.moveTo(x-w-12,y0-hh+4); ctx.quadraticCurveTo(x-w,y0-hh-2,x-w*.6,y0-hh-14); ctx.lineTo(x+w*.6,y0-hh-14); ctx.quadraticCurveTo(x+w,y0-hh-2,x+w+12,y0-hh+4); ctx.fill(); };
+    tier(46,b-50,24); tier(34,b-88,20); tier(22,b-122,18);
+    ctx.fillStyle=roof; for (let i=-2;i<=2;i++) ctx.fillRect(x+i*14-3,b-68,6,8);
+    ctx.fillStyle = mixHex('#1e3a26','#3f7a46',1-night); [[-112,-30,26],[-96,-52,20],[108,-28,24]].forEach(([dx,dy,r])=>{ ctx.beginPath(); ctx.ellipse(x+dx,b+dy,r,r*.6,0,0,7); ctx.fill(); }); // 松
+    ctx.fillStyle = mixHex('#4a3a2a','#6b4f33',1-night); ctx.fillRect(x-114,b-24,5,24); ctx.fillRect(x+106,b-22,5,22);
+  }
   if (kind==='port'){ name='ポートタワー';
     ctx.fillStyle = night>.5 ? '#b8314a' : '#d93b52';
     ctx.beginPath(); ctx.moveTo(x-26,b); ctx.quadraticCurveTo(x-4,b-90,x-22,b-170); ctx.lineTo(x+22,b-170); ctx.quadraticCurveTo(x+4,b-90,x+26,b); ctx.fill();
@@ -530,7 +576,7 @@ function drawLandmark(m){
     ctx.fillStyle='#4f9a3e'; ctx.beginPath(); ctx.moveTo(x-4,b-148); ctx.quadraticCurveTo(x-10,b-185,x+2,b-195); ctx.quadraticCurveTo(x+2,b-170,x+4,b-148); ctx.fill();
   }
   ctx.restore();
-  G.lm = name ? {name, x} : null;
+  if (name) G.lm.push({name, x});
 }
 
 function drawGround(m, a){
@@ -543,7 +589,8 @@ function drawGround(m, a){
   const off = G.dist % 80; for (let x=-off; x<VW; x+=80) ctx.fillRect(x, GY+34, 40, 4);
   // 穴（渦潮・すき間）
   for (const o of G.obs) if (o.d.t==='hole'){
-    ctx.fillStyle = o.k==='uzu' ? '#1d5e95' : '#0c1730'; ctx.fillRect(o.x, GY, o.w, VH-GY);
+    ctx.fillStyle = o.k==='uzu' ? '#1d5e95' : o.k==='kawa' ? '#3c8fc9' : '#0c1730'; ctx.fillRect(o.x, GY, o.w, VH-GY);
+    if (o.k==='kawa'){ ctx.strokeStyle='rgba(255,255,255,.6)'; ctx.lineWidth=2; for (let i=0;i<3;i++){ const yy=GY+18+i*16, sh=(G.at*30+i*13)%20; ctx.beginPath(); ctx.moveTo(o.x+6+sh,yy); ctx.quadraticCurveTo(o.x+16+sh,yy-5,o.x+26+sh,yy); ctx.stroke(); } }
     if (o.k==='uzu'){ ctx.strokeStyle='rgba(255,255,255,.7)'; ctx.lineWidth=2; const cx=o.x+o.w/2, cy=GY+30;
       for (let r=6;r<30;r+=7){ ctx.beginPath(); ctx.arc(cx,cy,r, G.at*4+r, G.at*4+r+4); ctx.stroke(); } }
     label(o.d.n, o.x+o.w/2, GY-8);
@@ -614,8 +661,8 @@ function drawItem(it){
 
 function drawPlayer(){
   const p = G.p; if (G.boarded) return; if (p.inv>0 && !G.rest && Math.floor(p.inv*12)%2) return;
-  const x = p.x, y = p.y;
-  ctx.save(); ctx.translate(x, y);
+  const x = p.x + (p.dx||0), y = p.y - (p.climb||0)*12;
+  ctx.save(); ctx.translate(x, y); if (p.climb) ctx.globalAlpha = 1 - p.climb*.85;
   // 影
   if (!p.fall){ ctx.fillStyle='rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(0, GY-y+2, 14, 4, 0, 0, 7); ctx.fill(); }
   if (G.rest>0){ // 座り込み
@@ -654,11 +701,12 @@ function drawPlayer(){
 // ゴール: 式場行きバス乗り場。バスは時計が9:45になると発車する
 function drawBusStop(){
   const stop = G.p.x + 30 + Math.max(0, (CFG.areaSec - G.at))*area().speed;
-  const e = G.goal > 0 ? GOAL_SEC - G.goal : 0;
-  if (G.goal > 0 && !G.late && e > .5) G.boarded = true;
-  let bx = stop - 20;
-  if (G.busT) bx += 90*G.busT*G.busT;                     // 9:45過ぎ: 走り去る
-  else if (G.goal > 0 && e > 1.3) bx += 120*(e-1.3)*(e-1.3); // 乗車後に発車
+  const e = G.goal > 0 ? G.goalLen - G.goal : 0;
+  let bx = stop + 40;
+  const depart = !G.busT && G.goal > 0 && e > 3.9;
+  if (G.busT) bx += 90*G.busT*G.busT;              // 9:45過ぎ: 走り去る
+  else if (depart) bx += 45*(e-3.9)*(e-3.9);       // 乗車後にゆっくり発車
+  if (!depart && !G.busT) G.doorX = bx + 23;
   // 乗り場の標識
   const sx = stop - 62;
   if (sx < VW + 60){
@@ -676,13 +724,16 @@ function drawBusStop(){
   ctx.fillStyle='#9fc7e0'; for (let i=0;i<4;i++) ctx.fillRect(bx+44+i*26, y-h+8, 20, 18);
   ctx.fillRect(bx+w-14, y-h+8, 10, 26);
   // ドア（乗車時は開く）
-  const open = G.goal > 0 && !G.late && e < 1.3;
-  ctx.fillStyle = open ? '#2b2b33' : '#c9d6e0'; ctx.fillRect(bx+12, y-h+8, 22, h-8);
-  if (!open){ ctx.fillStyle='#9fc7e0'; ctx.fillRect(bx+15, y-h+12, 7, 22); ctx.fillRect(bx+24, y-h+12, 7, 22); }
+  const of = (G.goal > 0 && !G.late) ? Math.max(0, Math.min(1, e/.5, (3.8-e)/.4)) : 0; // ドアの開き具合
+  ctx.fillStyle='#2b2b33'; ctx.fillRect(bx+12, y-h+8, 22, h-8);
+  const pw = 11*(1-of);
+  ctx.fillStyle='#c9d6e0'; ctx.fillRect(bx+12, y-h+8, pw, h-8); ctx.fillRect(bx+34-pw, y-h+8, pw, h-8);
+  ctx.fillStyle='#9fc7e0'; if (pw > 5){ ctx.fillRect(bx+14, y-h+12, pw-4, 22); ctx.fillRect(bx+36-pw, y-h+12, pw-4, 22); }
+  ctx.fillStyle='#8a8f99'; ctx.fillRect(bx+10, y-2, 26, 4); // ステップ
   ctx.fillStyle='#d6334f'; ctx.font='bold 11px sans-serif'; ctx.textAlign='center'; ctx.fillText('祝 結婚式場行き', bx+100, y-30);
   ctx.fillStyle='#222'; ctx.beginPath(); ctx.arc(bx+34, y+2, 11, 0, 7); ctx.arc(bx+w-30, y+2, 11, 0, 7); ctx.fill();
   ctx.fillStyle='#999'; ctx.beginPath(); ctx.arc(bx+34, y+2, 4, 0, 7); ctx.arc(bx+w-30, y+2, 4, 0, 7); ctx.fill();
-  if (G.busT || (G.goal > 0 && e > 1.3)){ ctx.fillStyle='rgba(200,200,200,.6)'; ctx.beginPath(); ctx.arc(bx-8, y-4, 6, 0, 7); ctx.arc(bx-18, y-8, 4, 0, 7); ctx.fill(); }
+  if (G.busT || depart){ ctx.fillStyle='rgba(200,200,200,.6)'; ctx.beginPath(); ctx.arc(bx-8, y-4, 6, 0, 7); ctx.arc(bx-18, y-8, 4, 0, 7); ctx.fill(); }
 }
 
 function roundRect(x,y,w,h,r){ ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x,y,w,h,r) : ctx.rect(x,y,w,h); }
@@ -722,8 +773,9 @@ function draw(){
   ctx.fillStyle = gr; ctx.fillRect(0,0,VW,GY);
   drawScenery(m, a.sc);
   drawLandmark(m);
+  if (a.sc==='tokushima'){ const mm=clockMin(); drawPalms(mm < 330 ? 1 : mm < 420 ? 1-(mm-330)/90 : 0); }
   drawGround(m, a);
-  if (G.lm && LANDMARK[G.ai]) label(G.lm.name, G.lm.x, GY + 22);
+  (G.lm||[]).forEach(l => label(l.name, l.x, GY + 22));
   if (G.ai === AREAS.length-1 && G.at > CFG.areaSec - 6) drawBusStop();
   G.items.forEach(drawItem);
   G.obs.forEach(drawOb);
