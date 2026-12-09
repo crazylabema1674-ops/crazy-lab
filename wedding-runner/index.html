@@ -6,7 +6,7 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <title>ウエディングランナー</title>
 <meta name="description" content="結婚式場行きのバスは朝9:45発。深夜0時、礼服で浜松を出発して徳島のバス乗り場まで走り抜けろ！">
-<meta property="og:title" content="ウエディングランナー｜9:45発のバスに間に合え！">
+<meta property="og:title" content="ウエディングランナー 〜よっちゃんの結婚式へ〜">
 <meta property="og:description" content="深夜0時、礼服で浜松を出発。ご当地グルメで体力を回復しながら、徳島で9:45発の式場行きバスを目指す約2分半のミニゲーム。">
 <meta property="og:type" content="website">
 <!-- og:image は公開URLが決まったら絶対URLで入れる（例: https://〇〇/og.png） -->
@@ -27,6 +27,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:b
 h1{font-size:clamp(26px,8vw,34px);white-space:nowrap;line-height:1.1;margin:4px 0 6px;letter-spacing:-.02em}
 h1 small{display:block;font-size:14px;color:var(--gold);font-weight:600;margin-bottom:6px;letter-spacing:0}
 .lead{margin:0 0 14px;color:#dfe3ff}
+.subt{margin:0 0 12px;font-size:18px;font-weight:800;color:var(--pink)}
 .btn{display:block;width:100%;min-height:48px;margin:10px 0 0;border:0;border-radius:12px;font:inherit;font-weight:700;font-size:17px;cursor:pointer;text-decoration:none;line-height:48px;color:#1b1430;background:var(--gold)}
 .btn.sub{background:rgba(255,255,255,.12);color:#fff}
 .btn.line{background:#06c755;color:#fff}
@@ -56,6 +57,7 @@ h1 small{display:block;font-size:14px;color:var(--gold);font-weight:600;margin-b
   <div class="card">
     <span class="proto">試作版</span>
     <h1><small>浜松 → 徳島 360km</small>ウエディングランナー</h1>
+    <p class="subt">〜よっちゃんの結婚式へ〜</p>
     <p class="lead">友人の結婚式場へ向かうバスは<br>徳島を朝 <b>9:45</b> に発車。<br>深夜0時、礼服で浜松を走り出せ！</p>
     <button class="btn" id="startBtn">浜松から出発</button>
     <button class="btn sub" id="areaBtn">エリアを選ぶ</button>
@@ -163,7 +165,10 @@ const AREAS = [
   {n:'徳島市',        start:480,  sc:'tokushima',g:'#4f5560',speed:320,gap:[1.0,1.7], obs:['yuzu','yuzu','sudachi','kawa','odori','yuzu'], items:['ramen','kintoki','fishkatsu'], rows:['yuzu','odori']},
 ];
 const GOAL_MIN = 540; // ノーミス到着 9:00
-const GOAL_SEC = 6.4;  // ゴール演出の長さ（秒）。乗り遅れ時は3.4秒
+const GOAL_SEC = 14.4; // ゴール演出の長さ（秒）。乗り遅れ時は3.4秒
+// ゴール演出の流れ（秒）: 乗車〜発車 → 暗転 → バスで式場へ → 到着・降車・式場へ歩く
+const T = { fadeOut:5.0, ride:5.4, slow:8.4, arrive:10.4, out:10.8, walk:11.4, walkEnd:13.4 };
+const RIDE_D = 1200; // バスで走る距離
 
 // ===== 画面 =====
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
@@ -273,6 +278,7 @@ const fmt = m => { m = Math.floor(m); return Math.floor(m/60) + ':' + String(m%6
 
 // ===== 入力 =====
 function tap(){
+  if (mode === 'play' && G && G.goal > 0 && G.goalLen - G.goal > 1.5){ finish(); return; } // 演出はタップでスキップ
   if (mode !== 'play' || !G || G.rest > 0 || G.goal > 0) return;
   const p = G.p;
   if (p.jumps === 0 && onGround()) { p.vy = -CFG.jump1; p.jumps = 1; SFX.jump(); }
@@ -335,7 +341,7 @@ function update(dt){
   const p = G.p, a = area();
   p.x = Math.max(70, Math.min(160, VW*.2));
   G.banner = Math.max(0, G.banner-dt); G.hint = Math.max(0, G.hint-dt);
-  G.fx.forEach(f => { f.life -= dt; f.y -= 30*dt; }); G.fx = G.fx.filter(f=>f.life>0);
+  G.fx.forEach(f => { f.life -= dt; if (f.t==='petal'){ f.x += f.vx*dt; f.y += f.vy*dt; } else f.y -= 30*dt; }); G.fx = G.fx.filter(f=>f.life>0);
 
   // 9:45を過ぎたらバスが発車して走り去る
   if (clockMin() >= CFG.deadline) G.busT = (G.busT||0) + dt;
@@ -351,9 +357,23 @@ function update(dt){
     const e = G.goalLen - G.goal;
     if (!G.late){ // ドアが開く→歩いて近づく→乗り込む→ドアが閉まる→発車
       const dx = (G.doorX ?? p.x) - p.x - 4;
-      if (e > .6 && e < 2.6){ p.dx = dx*(e-.6)/2; p.run += dt*7; }
-      else if (e >= 2.6){ p.dx = dx; p.climb = Math.min(1, (e-2.6)/.7); }
-      if (e >= 3.3) G.boarded = true;
+      if (e < T.ride){
+        if (e > .6 && e < 2.6){ p.dx = dx*(e-.6)/2; p.run += dt*7; }
+        else if (e >= 2.6){ p.dx = dx; p.climb = Math.min(1, (e-2.6)/.7); }
+        if (e >= 3.3) G.boarded = true;
+      } else if (e < T.arrive){ // バスで式場へ（景色が流れる）
+        G.phase = 'ride';
+        const v = e < T.slow ? 300 : 300*Math.max(0, (T.arrive-e)/(T.arrive-T.slow));
+        G.dist += v*dt; G.rideD = Math.min(RIDE_D, (G.rideD||0) + v*dt);
+      } else { // 到着 → 降りる → 式場へ歩く
+        G.phase = 'arrive'; G.rideD = RIDE_D;
+        const door = busX() + 23, ent = (G.venueX||0) + 52;
+        if (e < T.out) G.boarded = true;
+        else if (e < T.walk){ G.boarded = false; p.dx = door - p.x; p.climb = 1 - (e-T.out)/(T.walk-T.out); }
+        else { p.climb = 0; const t = Math.min(1, (e-T.walk)/(T.walkEnd-T.walk)); p.dx = door - p.x + (ent-door)*t; if (t < 1) p.run += dt*7; }
+        if (!G.arrSnd && e > T.walk){ G.arrSnd = 1; fanfare(); setTimeout(SFX.bell, 700/TIME_SCALE); }
+        if (e > T.walk && rnd() < .45) G.fx.push({t:'petal', x:rnd()*VW, y:-8, vx:rr(-25,25), vy:rr(50,90), life:5, c:pick(['#ffc2d4','#ffffff','#ffd9e6','#f7a8c0'])});
+      }
     }
     if (G.goal <= 0) finish();
     return;
@@ -699,6 +719,23 @@ function drawPlayer(){
 }
 
 // ゴール: 式場行きバス乗り場。バスは時計が9:45になると発車する
+function drawBus(bx, of, smoke, bob=0){
+  const w = 160, h = 64, y = GY - 10 + bob;
+  ctx.fillStyle='#fbfaf6'; roundRect(bx, y-h, w, h, 10); ctx.fill();
+  ctx.fillStyle='#ff7aa2'; ctx.fillRect(bx, y-22, w, 8);
+  ctx.fillStyle='#9fc7e0'; for (let i=0;i<4;i++) ctx.fillRect(bx+44+i*26, y-h+8, 20, 18);
+  ctx.fillRect(bx+w-14, y-h+8, 10, 26);
+  // ドア（of = 開き具合 0〜1）
+  ctx.fillStyle='#2b2b33'; ctx.fillRect(bx+12, y-h+8, 22, h-8);
+  const pw = 11*(1-of);
+  ctx.fillStyle='#c9d6e0'; ctx.fillRect(bx+12, y-h+8, pw, h-8); ctx.fillRect(bx+34-pw, y-h+8, pw, h-8);
+  ctx.fillStyle='#9fc7e0'; if (pw > 5){ ctx.fillRect(bx+14, y-h+12, pw-4, 22); ctx.fillRect(bx+36-pw, y-h+12, pw-4, 22); }
+  ctx.fillStyle='#8a8f99'; ctx.fillRect(bx+10, GY-12, 26, 4); // ステップ
+  ctx.fillStyle='#d6334f'; ctx.font='bold 11px sans-serif'; ctx.textAlign='center'; ctx.fillText('祝 結婚式場行き', bx+100, y-30);
+  ctx.fillStyle='#222'; ctx.beginPath(); ctx.arc(bx+34, GY-8, 11, 0, 7); ctx.arc(bx+w-30, GY-8, 11, 0, 7); ctx.fill();
+  ctx.fillStyle='#999'; ctx.beginPath(); ctx.arc(bx+34, GY-8, 4, 0, 7); ctx.arc(bx+w-30, GY-8, 4, 0, 7); ctx.fill();
+  if (smoke){ ctx.fillStyle='rgba(200,200,200,.6)'; ctx.beginPath(); ctx.arc(bx-8, y-4, 6, 0, 7); ctx.arc(bx-18, y-8, 4, 0, 7); ctx.fill(); }
+}
 function drawBusStop(){
   const stop = G.p.x + 30 + Math.max(0, (CFG.areaSec - G.at))*area().speed;
   const e = G.goal > 0 ? G.goalLen - G.goal : 0;
@@ -716,24 +753,47 @@ function drawBusStop(){
     ctx.fillStyle='#fff'; ctx.fillRect(sx-30, GY-64, 60, 26); ctx.fillStyle='#222'; ctx.font='bold 9px sans-serif';
     ctx.fillText('式場行き', sx, GY-53); ctx.fillStyle='#d6334f'; ctx.fillText('9:45 発', sx, GY-42);
   }
-  // バス
   if (bx > VW + 20) return;
-  const w = 160, h = 64, y = GY - 10;
-  ctx.fillStyle='#fbfaf6'; roundRect(bx, y-h, w, h, 10); ctx.fill();
-  ctx.fillStyle='#ff7aa2'; ctx.fillRect(bx, y-22, w, 8);
-  ctx.fillStyle='#9fc7e0'; for (let i=0;i<4;i++) ctx.fillRect(bx+44+i*26, y-h+8, 20, 18);
-  ctx.fillRect(bx+w-14, y-h+8, 10, 26);
-  // ドア（乗車時は開く）
-  const of = (G.goal > 0 && !G.late) ? Math.max(0, Math.min(1, e/.5, (3.8-e)/.4)) : 0; // ドアの開き具合
-  ctx.fillStyle='#2b2b33'; ctx.fillRect(bx+12, y-h+8, 22, h-8);
-  const pw = 11*(1-of);
-  ctx.fillStyle='#c9d6e0'; ctx.fillRect(bx+12, y-h+8, pw, h-8); ctx.fillRect(bx+34-pw, y-h+8, pw, h-8);
-  ctx.fillStyle='#9fc7e0'; if (pw > 5){ ctx.fillRect(bx+14, y-h+12, pw-4, 22); ctx.fillRect(bx+36-pw, y-h+12, pw-4, 22); }
-  ctx.fillStyle='#8a8f99'; ctx.fillRect(bx+10, y-2, 26, 4); // ステップ
-  ctx.fillStyle='#d6334f'; ctx.font='bold 11px sans-serif'; ctx.textAlign='center'; ctx.fillText('祝 結婚式場行き', bx+100, y-30);
-  ctx.fillStyle='#222'; ctx.beginPath(); ctx.arc(bx+34, y+2, 11, 0, 7); ctx.arc(bx+w-30, y+2, 11, 0, 7); ctx.fill();
-  ctx.fillStyle='#999'; ctx.beginPath(); ctx.arc(bx+34, y+2, 4, 0, 7); ctx.arc(bx+w-30, y+2, 4, 0, 7); ctx.fill();
-  if (G.busT || depart){ ctx.fillStyle='rgba(200,200,200,.6)'; ctx.beginPath(); ctx.arc(bx-8, y-4, 6, 0, 7); ctx.arc(bx-18, y-8, 4, 0, 7); ctx.fill(); }
+  const of = (G.goal > 0 && !G.late) ? Math.max(0, Math.min(1, e/.5, (3.8-e)/.4)) : 0;
+  drawBus(bx, of, G.busT || depart);
+}
+// バスで式場へ向かう場面（バスは画面左寄りに止まって見え、景色が流れる）
+const busX = () => Math.max(16, Math.min(VW*.28, VW - 430));
+function drawRide(e){
+  const bx = busX();
+  G.venueX = bx + 175 + (RIDE_D - (G.rideD||0));
+  drawVenue(G.venueX);
+  const moving = G.phase === 'ride' && e < T.arrive - .1;
+  const of = G.phase === 'arrive' ? Math.min(1, (e-T.arrive)/(T.out-T.arrive)) : 0;
+  drawBus(bx, of, moving, moving ? Math.sin(e*22) : 0);
+}
+// 式場（ノビアノビオ）: 木と緑のあたたかい雰囲気のゲストハウス
+function drawVenue(x){
+  if (x > VW + 40 || x < -320) return;
+  const b = GY;
+  ctx.fillStyle='#3f8a4c'; [[-26,-46,34],[-4,-70,26],[262,-50,36],[284,-80,26]].forEach(([dx,dy,r])=>{ ctx.beginPath(); ctx.arc(x+dx,b+dy,r,0,7); ctx.fill(); });
+  ctx.fillStyle='#6b4f33'; ctx.fillRect(x-28,b-24,6,24); ctx.fillRect(x+260,b-28,6,28);
+  // チャペルの塔と鐘
+  ctx.fillStyle='#fbf7ef'; ctx.fillRect(x+168, b-176, 46, 176);
+  ctx.fillStyle='#6f5a44'; ctx.beginPath(); ctx.moveTo(x+160,b-176); ctx.lineTo(x+191,b-214); ctx.lineTo(x+222,b-176); ctx.fill();
+  ctx.fillStyle='#3a3a44'; ctx.beginPath(); ctx.arc(x+191,b-150,12,Math.PI,0); ctx.fill();
+  const sw = G.arrSnd ? Math.sin(G.goal*10)*.5 : 0;
+  ctx.save(); ctx.translate(x+191,b-160); ctx.rotate(sw); ctx.fillStyle='#f2c14e'; ctx.beginPath(); ctx.moveTo(-8,14); ctx.quadraticCurveTo(-8,0,0,0); ctx.quadraticCurveTo(8,0,8,14); ctx.fill(); ctx.restore();
+  ctx.fillStyle='#ffe9b8'; ctx.beginPath(); ctx.moveTo(x+180,b-40); ctx.lineTo(x+180,b-100); ctx.arc(x+191,b-100,11,Math.PI,0); ctx.lineTo(x+202,b-40); ctx.fill();
+  // 木の本館
+  ctx.fillStyle='#c8925a'; ctx.fillRect(x, b-112, 172, 112);
+  ctx.strokeStyle='#a8743f'; ctx.lineWidth=2; for (let i=8;i<172;i+=10){ ctx.beginPath(); ctx.moveTo(x+i,b-112); ctx.lineTo(x+i,b); ctx.stroke(); }
+  ctx.fillStyle='#5a4632'; ctx.fillRect(x-8, b-120, 188, 10);
+  ctx.fillStyle='#4f9a5a'; for (let i=0;i<9;i++){ ctx.beginPath(); ctx.arc(x+4+i*21, b-122, 9, Math.PI, 0); ctx.fill(); } // 屋上の緑
+  ctx.fillStyle='#ffe9b8'; for (let i=0;i<3;i++) ctx.fillRect(x+82+i*28, b-96, 22, 40);
+  ctx.strokeStyle='#8a6a44'; ctx.lineWidth=2; for (let i=0;i<3;i++) ctx.strokeRect(x+82+i*28, b-96, 22, 40);
+  // 入口と花のアーチ
+  ctx.fillStyle='#9fc7e0'; ctx.fillRect(x+38, b-58, 28, 58); ctx.strokeStyle='#5a4632'; ctx.strokeRect(x+38, b-58, 28, 58);
+  for (let k=0;k<14;k++){ const a=Math.PI + k*Math.PI/13; ctx.fillStyle = k%2 ? '#ff9fbd' : '#ffffff'; ctx.beginPath(); ctx.arc(x+52+Math.cos(a)*24, b-50+Math.sin(a)*24, 5, 0, 7); ctx.fill(); }
+  ctx.fillStyle='#3f8a4c'; for (let k=0;k<4;k++){ ctx.beginPath(); ctx.arc(x+28, b-8-k*12, 5, 0, 7); ctx.arc(x+76, b-8-k*12, 5, 0, 7); ctx.fill(); }
+  // 看板
+  ctx.fillStyle='#7a5534'; ctx.fillRect(x+84, b-48, 74, 22); ctx.fillRect(x+94, b-26, 3, 26); ctx.fillRect(x+145, b-26, 3, 26);
+  ctx.fillStyle='#fff8e8'; ctx.font='bold 11px sans-serif'; ctx.textAlign='center'; ctx.fillText('ノビアノビオ', x+121, b-33);
 }
 
 function roundRect(x,y,w,h,r){ ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x,y,w,h,r) : ctx.rect(x,y,w,h); }
@@ -776,19 +836,27 @@ function draw(){
   if (a.sc==='tokushima'){ const mm=clockMin(); drawPalms(mm < 330 ? 1 : mm < 420 ? 1-(mm-330)/90 : 0); }
   drawGround(m, a);
   (G.lm||[]).forEach(l => label(l.name, l.x, GY + 22));
-  if (G.ai === AREAS.length-1 && G.at > CFG.areaSec - 6) drawBusStop();
+  const ge = G.goal > 0 ? G.goalLen - G.goal : 0;
+  if (G.phase) drawRide(ge);
+  else if (G.ai === AREAS.length-1 && G.at > CFG.areaSec - 6) drawBusStop();
   G.items.forEach(drawItem);
   G.obs.forEach(drawOb);
   drawPlayer();
-  for (const f of G.fx){ ctx.globalAlpha=Math.min(1,f.life*2); ctx.font='bold 15px sans-serif'; ctx.textAlign='center'; ctx.lineWidth=4; ctx.strokeStyle='rgba(0,0,0,.7)'; ctx.strokeText(f.s,f.x,f.y); ctx.fillStyle=f.c; ctx.fillText(f.s,f.x,f.y); ctx.globalAlpha=1; }
-  if (!G.noHud) drawHUD(m);
+  for (const f of G.fx){ if (f.t==='petal'){ ctx.fillStyle=f.c; ctx.beginPath(); ctx.ellipse(f.x,f.y,4,2.5,f.x*.05+f.life,0,7); ctx.fill(); continue; } ctx.globalAlpha=Math.min(1,f.life*2); ctx.font='bold 15px sans-serif'; ctx.textAlign='center'; ctx.lineWidth=4; ctx.strokeStyle='rgba(0,0,0,.7)'; ctx.strokeText(f.s,f.x,f.y); ctx.fillStyle=f.c; ctx.fillText(f.s,f.x,f.y); ctx.globalAlpha=1; }
+  if (G.goal > 0 && !G.late){
+    const fa = ge < T.fadeOut ? 0 : ge < T.ride ? (ge-T.fadeOut)/(T.ride-T.fadeOut) : ge < T.ride+.4 ? 1-(ge-T.ride)/.4 : 0;
+    if (fa > 0){ ctx.fillStyle=`rgba(0,0,0,${fa})`; ctx.fillRect(0,0,VW,VH); }
+    if (ge > 1.5){ ctx.font='12px sans-serif'; ctx.textAlign='right'; ctx.fillStyle='rgba(255,255,255,.75)'; ctx.fillText('タップでスキップ', VW-12, VH-10); }
+  }
+  if (!G.noHud && !G.phase) drawHUD(m);
   // エリア到着バナー
+  const by = G.phase ? -118 : 0; // 式場の場面では時計を消して帯を上へ
   if (G.banner > 0 || G.goal > 0){
     const t = G.goal > 0 ? 1 : Math.min(1, G.banner*2, (2.6-G.banner)*4);
-    ctx.globalAlpha = t; ctx.fillStyle='rgba(13,18,48,.8)'; ctx.fillRect(0, 130, VW, 62);
+    ctx.globalAlpha = t; ctx.fillStyle='rgba(13,18,48,.8)'; ctx.fillRect(0, 130+by, VW, 62);
     ctx.fillStyle='#f2c14e'; ctx.font='bold 13px sans-serif'; ctx.textAlign='center';
-    ctx.fillText((G.goal>0 ? 'バス乗り場に到着' : G.ai===G.fromArea ? 'スタート' : '到着') + '  ' + fmt(m), VW/2, 152);
-    ctx.fillStyle='#fff'; ctx.font='bold 24px sans-serif'; ctx.fillText(G.goal>0 ? (G.late ? 'バスが行ってしまった…' : 'バスに乗れた！') : a.n, VW/2, 180); ctx.globalAlpha=1;
+    ctx.fillText(G.phase==='ride' ? '式場行きのバスの中' : G.phase==='arrive' ? 'ノビアノビオに到着' : (G.goal>0 ? 'バス乗り場に到着' : G.ai===G.fromArea ? 'スタート' : '到着') + '  ' + fmt(m), VW/2, 152+by);
+    ctx.fillStyle='#fff'; ctx.font='bold 24px sans-serif'; ctx.fillText(G.phase==='ride' ? 'よっちゃんの結婚式へ！' : G.phase==='arrive' ? 'ご結婚おめでとう！' : G.goal>0 ? (G.late ? 'バスが行ってしまった…' : 'バスに乗れた！') : a.n, VW/2, 180+by); ctx.globalAlpha=1;
   }
   if (G.hint > 0){ ctx.globalAlpha=Math.min(1,G.hint); ctx.fillStyle='#fff'; ctx.font='bold 18px sans-serif'; ctx.textAlign='center'; ctx.lineWidth=4; ctx.strokeStyle='rgba(0,0,0,.6)';
     const s='タップでジャンプ！ 空中でもう一度で2段ジャンプ'; ctx.strokeText(s, VW/2, 222); ctx.fillText(s, VW/2, 222); ctx.globalAlpha=1; }
@@ -841,7 +909,7 @@ function finish(){
   if (full && (best == null || m < best)){ best = m; store.set('wr_best', m); $('rBest').textContent = '自己ベスト更新！'; }
   else $('rBest').textContent = best != null ? '自己ベスト ' + fmt(best) + '着' : '';
   const url = SHARE_URL || location.href.split('#')[0].split('?')[0];
-  const msg = '🏃‍♂️ウエディングランナー\n式場行きバス乗り場に ' + fmt(m) + '着！' + tier + (full ? '' : '（' + AREAS[G.fromArea].n + 'から）') +
+  const msg = '🏃‍♂️ウエディングランナー 〜よっちゃんの結婚式へ〜\n式場行きバス乗り場に ' + fmt(m) + '着！' + tier + (full ? '' : '（' + AREAS[G.fromArea].n + 'から）') +
     '\n称号「' + title + '」\n転んだ ' + G.hits + '回／バテた ' + G.col + '回／ご当地グルメ ' + G.eaten.length + '品\n👉 ' + url;
   $('shareBtn').href = 'https://line.me/R/share?text=' + encodeURIComponent(msg);
   $('resultOv').hidden = false;
