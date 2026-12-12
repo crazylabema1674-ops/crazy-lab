@@ -164,7 +164,10 @@ const AREAS = [
   {n:'淡路島〜鳴門',  start:405,  sc:'sea',   g:'#6d5a3c', speed:310, gap:[1.05,1.8],obs:['onion','onion','onion','kamome','octo','uzu'], items:['burger','soup'], rows:['onion','onion']},
   {n:'徳島市',        start:480,  sc:'tokushima',g:'#4f5560',speed:320,gap:[1.0,1.7], obs:['yuzu','yuzu','sudachi','kawa','odori','yuzu'], items:['ramen','kintoki','fishkatsu'], rows:['yuzu','odori']},
 ];
-const GOAL_MIN = 540; // ノーミス到着 9:00
+const GOAL_MIN = 530; // ノーミス到着 8:50（いのたにで食べる約10分ぶん、以前の9:00より早めてある）
+// ===== いのたに（徳島ラーメン）に立ち寄るフェーズ =====
+const SHOP_AT = 11.5;  // 最後のエリアで、何秒目にお店に着くか
+const RAMEN = { taps: 40, serveMin: 3, minPerSec: 1.5, enter: .6, serve: 1.8, done: 1.6, exit: .5 };
 const GOAL_SEC = 14.4; // ゴール演出の長さ（秒）。乗り遅れ時は3.4秒
 // ゴール演出の流れ（秒）: 乗車〜発車 → 暗転 → バスで式場へ → 到着・降車・式場へ歩く
 const T = { fadeOut:5.0, ride:5.4, slow:8.4, arrive:10.4, out:10.8, walk:11.4, walkEnd:13.4 };
@@ -278,6 +281,13 @@ const fmt = m => { m = Math.floor(m); return Math.floor(m/60) + ':' + String(m%6
 
 // ===== 入力 =====
 function tap(){
+  if (mode === 'play' && G && G.ramen){
+    const r = G.ramen;
+    if (r.st === 'eat'){ r.taps++; r.lift = 1; beep(320,140,.07,'sawtooth',.03);
+      if (r.taps % 3 === 0) G.fx.push({t:'txt', x:VW/2 + rr(-110,110), y:rr(212,240), s:pick(['ズズッ','ズルズル','ハフハフ','ズズーッ']), c:'#fff', life:.7});
+      if (r.taps >= RAMEN.taps){ r.st = 'done'; r.t = 0; r.time = r.eatT; G.fx = G.fx.filter(f => f.t !== 'txt'); G.ramenTime = r.eatT; G.st = CFG.maxSt; SFX.eat(); setTimeout(SFX.eat, 160); } }
+    return;
+  }
   if (mode === 'play' && G && G.goal > 0 && G.goalLen - G.goal > 1.5){ finish(); return; } // 演出はタップでスキップ
   if (mode !== 'play' || !G || G.rest > 0 || G.goal > 0) return;
   const p = G.p;
@@ -305,6 +315,7 @@ function spawn(dt){
   const a = area();
   G.nextOb -= dt; G.nextIt -= dt;
   if (G.at > CFG.areaSec - 3.5) return;
+  if (G.ai === AREAS.length-1 && !G.ramenDone && G.at > SHOP_AT - 3.2) return; // お店の前は障害物なし
   const sx = VW + 60;
   if (G.nextOb <= 0){
     let key = pick(a.obs);
@@ -345,6 +356,7 @@ function update(dt){
 
   // 9:45を過ぎたらバスが発車して走り去る
   if (clockMin() >= CFG.deadline) G.busT = (G.busT||0) + dt;
+  if (G.ramen){ updateRamen(dt); return; }
   // 休憩中（体力0）
   if (G.rest > 0){
     G.rest -= dt;
@@ -434,6 +446,10 @@ function update(dt){
     G.fx.push({t:'txt', x:p.x, y:p.y-90, s:'バテた… 休憩 +30分', c:'#ffb36b', life:2.4});
   }
 
+  // いのたにに到着
+  if (G.ai === AREAS.length-1 && !G.ramenDone && G.at >= SHOP_AT){
+    G.ramen = {st:'enter', t:0, taps:0, eatT:0, lift:0}; G.obs = []; G.items = []; p.y = GY; p.vy = 0; p.fall = 0; p.inv = 0;
+  }
   // エリア終了
   if (G.at >= CFG.areaSec){
     if (G.ai + 1 < AREAS.length){
@@ -443,6 +459,15 @@ function update(dt){
       if (G.late) sadSound(); else { fanfare(); setTimeout(SFX.bell, 3700/TIME_SCALE); }
     }
   }
+}
+
+function updateRamen(dt){
+  const r = G.ramen, p = G.p; r.t += dt; r.lift = Math.max(0, r.lift - dt*5);
+  if (r.st === 'enter'){ p.dx = Math.min(30, r.t*60); p.run += dt*6; if (r.t >= RAMEN.enter){ r.st = 'serve'; r.t = 0; p.dx = 0; G.penalty += RAMEN.serveMin; SFX.area(); } }
+  else if (r.st === 'serve'){ if (r.t >= RAMEN.serve){ r.st = 'eat'; r.t = 0; } }
+  else if (r.st === 'eat'){ r.eatT += dt; G.penalty += RAMEN.minPerSec*dt; }
+  else if (r.st === 'done'){ if (r.t >= RAMEN.done){ r.st = 'exit'; r.t = 0; } }
+  else if (r.st === 'exit'){ if (r.t >= RAMEN.exit){ G.ramen = null; G.ramenDone = true; p.inv = 1; } }
 }
 
 // ===== 描画 =====
@@ -796,6 +821,89 @@ function drawVenue(x){
   ctx.fillStyle='#fff8e8'; ctx.font='bold 11px sans-serif'; ctx.textAlign='center'; ctx.fillText('ノビアノビオ', x+121, b-33);
 }
 
+// いのたに（外観）: 真っ赤な屋根、のれん、行列
+function drawShop(){
+  const x = G.p.x - 40 + (SHOP_AT - G.at)*area().speed;
+  if (x > VW + 40 || x < -260) return;
+  const b = GY;
+  // 行列の人
+  [[-36,'#4a5a7a'],[-58,'#7a4a4a'],[-80,'#4a6a4a']].forEach(([dx,c])=>{ if (G.ramenDone) return; ctx.fillStyle=c; ctx.fillRect(x+dx-7,b-40,14,26); ctx.fillStyle='#333'; ctx.fillRect(x+dx-6,b-14,4,14); ctx.fillRect(x+dx+2,b-14,4,14); ctx.fillStyle='#f1c9a5'; ctx.beginPath(); ctx.arc(x+dx,b-47,7,0,7); ctx.fill(); });
+  ctx.fillStyle='#f4efe4'; ctx.fillRect(x, b-96, 190, 96);
+  ctx.fillStyle='#d8202a'; ctx.beginPath(); ctx.moveTo(x-14,b-92); ctx.lineTo(x+20,b-132); ctx.lineTo(x+170,b-132); ctx.lineTo(x+204,b-92); ctx.fill(); // 赤い屋根
+  ctx.strokeStyle='#a8141d'; ctx.lineWidth=2; for (let i=0;i<9;i++){ ctx.beginPath(); ctx.moveTo(x+i*24-6,b-92); ctx.lineTo(x+i*19+20,b-132); ctx.stroke(); }
+  ctx.fillStyle='#fff'; ctx.fillRect(x+40,b-126,110,22); ctx.strokeStyle='#222'; ctx.strokeRect(x+40,b-126,110,22);
+  ctx.fillStyle='#222'; ctx.font='bold 13px sans-serif'; ctx.textAlign='center'; ctx.fillText('中華そば いのたに', x+95, b-110);
+  ctx.fillStyle='#ffe9b8'; ctx.fillRect(x+110,b-78,64,36); ctx.strokeStyle='#8a6a44'; ctx.strokeRect(x+110,b-78,64,36);
+  ctx.fillStyle='#3a2a1a'; ctx.fillRect(x+20,b-80,54,80); // 入口
+  ctx.fillStyle='#1f2f5a'; for (let i=0;i<4;i++) ctx.fillRect(x+20+i*13.5,b-80,12.5,34); // のれん
+  ctx.fillStyle='#fff'; ctx.font='bold 10px sans-serif'; ['中','華','そ','ば'].forEach((c,i)=>ctx.fillText(c, x+26+i*13.5, b-58));
+  label('いのたに', x+95, b+22);
+}
+// カウンター席から見た店内（主人公の目線）
+function drawCounter(){
+  const r = G.ramen, cx = VW/2;
+  ctx.fillStyle='#f3e6cc'; ctx.fillRect(0,0,VW,VH);
+  ctx.fillStyle='#8a5a34'; ctx.fillRect(0,86,VW,10);
+  // お品書き（ラーメンとライスだけ）
+  const menu = [['中華そば','大・中・小'],['生玉子',''],['ライス','']];
+  menu.forEach(([t1,t2],i)=>{ const mx = cx + (i-1)*96; ctx.fillStyle='#c99a5e'; ctx.fillRect(mx-42,100,84,46); ctx.strokeStyle='#6b4a2a'; ctx.lineWidth=2; ctx.strokeRect(mx-42,100,84,46);
+    ctx.fillStyle='#2a1a0a'; ctx.textAlign='center'; ctx.font='bold 15px sans-serif'; ctx.fillText(t1, mx, t2?120:128); if (t2){ ctx.font='11px sans-serif'; ctx.fillText(t2, mx, 138); } });
+  // 厨房
+  ctx.fillStyle='#3b3530'; ctx.fillRect(cx-VW*.38,156,VW*.76,84);
+  ctx.fillStyle='#8a8f99'; [-.22,0,.22].forEach(k=>{ ctx.fillRect(cx+VW*k-24,196,48,40); ctx.fillStyle='#6a6f79'; ctx.fillRect(cx+VW*k-26,192,52,8); ctx.fillStyle='#8a8f99'; });
+  ctx.strokeStyle='rgba(255,255,255,.35)'; ctx.lineWidth=3; for (let k=-1;k<=1;k++){ const sx=cx+VW*.22*k; ctx.beginPath(); ctx.moveTo(sx,190); ctx.bezierCurveTo(sx-10,175,sx+10,170,sx+Math.sin(G.at+r.t*3+k)*8,156); ctx.stroke(); }
+  // カウンター
+  ctx.fillStyle='#d9a86a'; ctx.beginPath(); ctx.moveTo(0,250); ctx.lineTo(VW,250); ctx.lineTo(VW,300); ctx.lineTo(0,300); ctx.fill();
+  ctx.fillStyle='#b8834a'; ctx.fillRect(0,240,VW,10);
+  ctx.fillStyle='#7a4e2a'; ctx.fillRect(0,300,VW,VH-300);
+  // ラーメンが運ばれてくる → 食べる
+  let k = 1;
+  if (r.st === 'serve') k = Math.min(1, r.t/(RAMEN.serve*.7));
+  const bs = .55 + .45*k, by = 214 + (280-214)*k;
+  const left = r.st === 'eat' || r.st === 'done' || r.st === 'exit' ? Math.max(0, 1 - r.taps/RAMEN.taps) : 1;
+  drawBowl(cx, by, bs, left);
+  if (r.st === 'serve' && r.t < RAMEN.serve*.75){ ctx.fillStyle='#c9a37a'; ctx.beginPath(); ctx.ellipse(cx+60*bs, by+4, 26*bs, 12*bs, -.3, 0, 7); ctx.fill(); } // 店員さんの手
+  // 箸（食べている時）
+  if (r.st === 'eat'){
+    const tipY = by - 10 - r.lift*90, tipX = cx + 10;
+    ctx.strokeStyle='#6b3a1e'; ctx.lineWidth=5; ctx.lineCap='round';
+    ctx.beginPath(); ctx.moveTo(VW*.78, VH+10); ctx.lineTo(tipX, tipY); ctx.moveTo(VW*.82, VH+6); ctx.lineTo(tipX+12, tipY+4); ctx.stroke(); ctx.lineCap='butt';
+    if (r.lift > .1){ ctx.strokeStyle='#f2d98a'; ctx.lineWidth=2; for (let i=0;i<6;i++){ ctx.beginPath(); ctx.moveTo(tipX+i*2,tipY+2); ctx.quadraticCurveTo(tipX-6+i*3,(tipY+by)/2,tipX-4+i*3,by-6); ctx.stroke(); } }
+  }
+  // 文字
+  ctx.textAlign='center'; ctx.lineWidth=5; ctx.strokeStyle='rgba(0,0,0,.65)';
+  const say = (t,y,sz,c)=>{ ctx.font=`bold ${sz}px sans-serif`; ctx.strokeText(t,cx,y); ctx.fillStyle=c; ctx.fillText(t,cx,y); };
+  if (r.st === 'serve') say('へい、お待ち！', 186, 26, '#fff');
+  if (r.st === 'eat'){ const pz = 1 + Math.sin(G.at*0 + r.eatT*12)*.06; say('連打で完食しろ！', 186, Math.round(26*pz), '#ffd36b');
+    const w = Math.min(260, VW*.6); ctx.fillStyle='rgba(0,0,0,.45)'; ctx.fillRect(cx-w/2-4, 358, w+8, 22); ctx.fillStyle='#ff7a3a'; ctx.fillRect(cx-w/2, 362, w*(1-left), 14);
+    ctx.font='bold 12px sans-serif'; ctx.fillStyle='#fff'; ctx.fillText('完食まで ' + Math.round((1-left)*100) + '%  ' + r.eatT.toFixed(1) + '秒', cx, 392); }
+  if (r.st === 'done' || r.st === 'exit'){ say('完食！ごちそうさま！', 186, 28, '#fff'); say(G.ramenTime.toFixed(1) + '秒  体力満タン！', 222, 16, '#7dffa1'); }
+  ctx.font='9px sans-serif'; ctx.textAlign='center'; ctx.fillStyle='rgba(0,0,0,.5)'; ctx.fillRect(cx-118,227,236,12); ctx.fillStyle='rgba(255,255,255,.85)'; ctx.fillText('※実際のお店の開店は10:30。ゲームの中だけの特別営業', cx, 236);
+}
+function drawBowl(cx, cy, s, left){
+  const rx = 112*s, ry = 34*s;
+  ctx.fillStyle='#f7f4ee'; ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI); ctx.lineTo(cx-rx*.55, cy+ry*2.3); ctx.ellipse(cx, cy+ry*2.3, rx*.55, ry*.4, 0, Math.PI, 0, true); ctx.closePath(); ctx.fill();
+  ctx.fillStyle='#d8202a'; ctx.fillRect(cx-rx*.86, cy+ry*1.05, rx*1.72, 7*s); // 赤い模様
+  ctx.fillStyle='#ece6da'; ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, 7); ctx.fill();
+  // スープ（残りが少ないと減る）
+  const sr = .9*Math.max(.35, .5 + left*.5);
+  ctx.fillStyle = left > .02 ? '#5a2e16' : '#c9b9a0'; ctx.beginPath(); ctx.ellipse(cx, cy + (1-left)*6*s, rx*sr, ry*sr*.85, 0, 0, 7); ctx.fill();
+  if (left <= .02){ ctx.fillStyle='#5a2e16'; ctx.beginPath(); ctx.ellipse(cx, cy+6*s, rx*.3, ry*.25, 0, 0, 7); ctx.fill(); return; }
+  ctx.fillStyle='rgba(255,220,160,.25)'; ctx.beginPath(); ctx.ellipse(cx-rx*.3, cy-ry*.2, rx*.25, ry*.15, 0, 0, 7); ctx.fill();
+  // 細めの麺
+  ctx.strokeStyle='#f2d98a'; ctx.lineWidth=1.6*s; const nn = Math.ceil(14*left);
+  for (let i=0;i<nn;i++){ const yy = cy - ry*.45 + i*(ry*.9/14); ctx.beginPath(); ctx.moveTo(cx-rx*.62, yy); ctx.quadraticCurveTo(cx, yy+4*s*Math.sin(i), cx+rx*.62, yy); ctx.stroke(); }
+  // 甘辛い豚バラ肉
+  const meat = Math.ceil(5*left);
+  for (let i=0;i<meat;i++){ const a = -2.6 + i*.55; ctx.fillStyle='#6b3418'; ctx.beginPath(); ctx.ellipse(cx+Math.cos(a)*rx*.55, cy+Math.sin(a)*ry*.5+ry*.15, 15*s, 7*s, a*.3, 0, 7); ctx.fill(); ctx.fillStyle='#e8c9a0'; ctx.fillRect(cx+Math.cos(a)*rx*.55-10*s, cy+Math.sin(a)*ry*.5+ry*.15-1*s, 20*s, 2*s); }
+  // メンマ・ねぎ
+  ctx.fillStyle='#c9a24a'; if (left > .25) for (let i=0;i<3;i++) ctx.fillRect(cx+rx*.25+i*7*s, cy+ry*.1, 5*s, 14*s);
+  ctx.fillStyle='#5aa83a'; for (let i=0;i<Math.ceil(10*left);i++) ctx.fillRect(cx-rx*.5+((i*37)%100)/100*rx, cy-ry*.4+((i*53)%100)/100*ry*.8, 5*s, 3*s);
+  // 生卵
+  if (left > .35){ ctx.fillStyle='#fffdf5'; ctx.beginPath(); ctx.ellipse(cx-rx*.12, cy-ry*.05, 24*s, 12*s, 0, 0, 7); ctx.fill(); ctx.fillStyle='#ffb300'; ctx.beginPath(); ctx.ellipse(cx-rx*.12, cy-ry*.08, 10*s, 7*s, 0, 0, 7); ctx.fill(); }
+  else if (left > .05){ ctx.fillStyle='rgba(255,180,0,.45)'; ctx.beginPath(); ctx.ellipse(cx-rx*.1, cy, rx*.3, ry*.25, 0, 0, 7); ctx.fill(); }
+}
+
 function roundRect(x,y,w,h,r){ ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x,y,w,h,r) : ctx.rect(x,y,w,h); }
 
 function drawHUD(m){
@@ -839,6 +947,7 @@ function draw(){
   const ge = G.goal > 0 ? G.goalLen - G.goal : 0;
   if (G.phase) drawRide(ge);
   else if (G.ai === AREAS.length-1 && G.at > CFG.areaSec - 6) drawBusStop();
+  if (G.ai === AREAS.length-1) drawShop();
   G.items.forEach(drawItem);
   G.obs.forEach(drawOb);
   drawPlayer();
@@ -847,6 +956,12 @@ function draw(){
     const fa = ge < T.fadeOut ? 0 : ge < T.ride ? (ge-T.fadeOut)/(T.ride-T.fadeOut) : ge < T.ride+.4 ? 1-(ge-T.ride)/.4 : 0;
     if (fa > 0){ ctx.fillStyle=`rgba(0,0,0,${fa})`; ctx.fillRect(0,0,VW,VH); }
     if (ge > 1.5){ ctx.font='12px sans-serif'; ctx.textAlign='right'; ctx.fillStyle='rgba(255,255,255,.75)'; ctx.fillText('タップでスキップ', VW-12, VH-10); }
+  }
+  if (G.ramen){ // 店内の場面と暗転
+    const r = G.ramen, inside = r.st === 'serve' || r.st === 'eat' || r.st === 'done';
+    if (inside){ drawCounter(); for (const f of G.fx) if (f.t==='txt'){ ctx.font='bold 18px sans-serif'; ctx.textAlign='center'; ctx.lineWidth=4; ctx.strokeStyle='rgba(0,0,0,.7)'; ctx.strokeText(f.s,f.x,f.y); ctx.fillStyle=f.c; ctx.fillText(f.s,f.x,f.y); } }
+    const fa = r.st === 'enter' ? r.t/RAMEN.enter : r.st === 'serve' ? Math.max(0, 1 - r.t/.3) : r.st === 'exit' ? Math.max(0, 1 - r.t/RAMEN.exit) : 0;
+    if (fa > 0){ ctx.fillStyle=`rgba(0,0,0,${Math.min(1,fa)})`; ctx.fillRect(0,0,VW,VH); }
   }
   if (!G.noHud && !G.phase) drawHUD(m);
   // エリア到着バナー
@@ -866,7 +981,7 @@ function draw(){
     const top = offY + VH*scale, h = ch - top;
     if (h > 80){ ctx.fillStyle='rgba(255,255,255,.05)'; ctx.fillRect(0, top, cw, h);
       ctx.fillStyle='rgba(255,255,255,.55)'; ctx.font='bold 16px sans-serif'; ctx.textAlign='center';
-      ctx.fillText('どこでもタップでジャンプ', cw/2, top + h/2); ctx.font='12px sans-serif'; ctx.fillStyle='rgba(255,255,255,.4)';
+      ctx.fillText(G.ramen && G.ramen.st==='eat' ? 'どこでもタップでラーメンを食べろ！' : 'どこでもタップでジャンプ', cw/2, top + h/2); ctx.font='12px sans-serif'; ctx.fillStyle='rgba(255,255,255,.4)';
       ctx.fillText('いま: ' + a.n + '（' + (G.ai+1) + '/' + AREAS.length + '）', cw/2, top + h/2 + 22); }
     if (offY > 40){ ctx.fillStyle='#f2c14e'; ctx.font='bold 15px sans-serif'; ctx.textAlign='center'; ctx.fillText('ウエディングランナー', cw/2, offY/2+6); }
   }
@@ -888,6 +1003,7 @@ function ending(m){
 function titleOf(m){
   if (m > CFG.deadline && G.col >= 2) return '休憩しすぎの男';
   if (m > CFG.deadline) return 'バスに置いていかれた男';
+  if (G.ramenTime && G.ramenTime <= 4.5) return 'いのたに早食い王';
   if (G.hits===0 && G.col===0) return '新幹線より速い男';
   if (G.onionHits >= 3) return '玉ねぎに愛された男';
   if (G.eaten.length >= 25) return '食い倒れランナー';
@@ -903,14 +1019,14 @@ function finish(){
   $('rTitle').textContent = '称号「' + title + '」';
   $('rHits').textContent = G.hits; $('rCol').textContent = G.col; $('rEat').textContent = G.eaten.length;
   const uniq = [...new Set(G.eaten)].map(k => IT[k].n);
-  $('rFood').textContent = uniq.length ? '食べたもの: ' + uniq.join('、') : 'ご当地グルメを1つも食べずに走りきった…';
+  $('rFood').textContent = (G.ramenTime ? '🍜 いのたに完食 ' + G.ramenTime.toFixed(1) + '秒　' : '') + (uniq.length ? '食べたもの: ' + uniq.join('、') : 'ご当地グルメを1つも食べずに走りきった…');
   $('rFrom').textContent = full ? '' : AREAS[G.fromArea].n + 'からスタート（練習）';
   let best = store.get('wr_best');
   if (full && (best == null || m < best)){ best = m; store.set('wr_best', m); $('rBest').textContent = '自己ベスト更新！'; }
   else $('rBest').textContent = best != null ? '自己ベスト ' + fmt(best) + '着' : '';
   const url = SHARE_URL || location.href.split('#')[0].split('?')[0];
   const msg = '🏃‍♂️ウエディングランナー 〜よっちゃんの結婚式へ〜\n式場行きバス乗り場に ' + fmt(m) + '着！' + tier + (full ? '' : '（' + AREAS[G.fromArea].n + 'から）') +
-    '\n称号「' + title + '」\n転んだ ' + G.hits + '回／バテた ' + G.col + '回／ご当地グルメ ' + G.eaten.length + '品\n👉 ' + url;
+    '\n称号「' + title + '」\n転んだ ' + G.hits + '回／バテた ' + G.col + '回／ご当地グルメ ' + G.eaten.length + '品' + (G.ramenTime ? '\n🍜いのたに完食 ' + G.ramenTime.toFixed(1) + '秒' : '') + '\n👉 ' + url;
   $('shareBtn').href = 'https://line.me/R/share?text=' + encodeURIComponent(msg);
   $('resultOv').hidden = false;
 }
