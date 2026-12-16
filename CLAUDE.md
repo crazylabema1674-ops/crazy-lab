@@ -16,7 +16,7 @@
 - 実装はユーザーの明示的な指示があるまで始めないでください。議論で方針が変わったら同ファイルを更新してください。
 - 現在は、ユーザーが既存サービス（Wondera）を試すのを待っている段階です。試用の確認項目は `docs/harmony-trial-checklist.md` にあります。ユーザーが「試した」と言ったら、このチェックリストに沿って感想を聞き取り、結果を記入してください。
 
-## ウエディングランナー（試作版あり）
+## ウエディングランナー（公開済み）
 
-- 3つ目のアプリ案。目的は「友人の結婚式の参加者と新郎がいるLINEグループに送って盛り上がる」こと（販売はしない）。友人の結婚式に向かうため、深夜の浜松から朝9:45までに徳島市の式場へ走る横スクロールゲーム（タップでジャンプ、体力ゲージ、ご当地グルメで回復）。全体設計は `docs/wedding-runner-design.md`、ゲームは `wedding-runner/index.html`、公開手順（Netlify）は `docs/wedding-runner-publish.md`、配布用zipは `release/wedding-runner.zip`。結婚式は12/19。公開URLは https://wedding-runner-yocchan.netlify.app/ （og:image・共有URL設定済み）。現在はユーザーが最終版zipを同じプロジェクトに差し替え、LINEで確認する段階。この案に関する作業を始める前に読んでください。
+- 3つ目のアプリ案。目的は「友人の結婚式の参加者と新郎がいるLINEグループに送って盛り上がる」こと（販売はしない）。友人の結婚式に向かうため、深夜の浜松から朝9:45までに徳島市の式場へ走る横スクロールゲーム（タップでジャンプ、体力ゲージ、ご当地グルメで回復）。全体設計は `docs/wedding-runner-design.md`、ゲームは `wedding-runner/index.html`、公開手順（Netlify）は `docs/wedding-runner-publish.md`、配布用zipは `release/wedding-runner.zip`。結婚式は12/19。公開URLは https://wedding-runner-yocchan.netlify.app/ （og:image・共有URL設定済み）。2026-12-16 最終版の公開完了（作り直し方式）。LINEグループに送る段階。この案に関する作業を始める前に読んでください。
 - 試作の実装はユーザーの指示で開始済み（2026-12-03）。議論で方針が変わったら設計ファイルを更新してください。

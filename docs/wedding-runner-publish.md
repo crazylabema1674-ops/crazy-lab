@@ -103,3 +103,7 @@ LINEグループに送るURLを作るための手順です。**パソコン（Wi
 3. Manage → Who can see it を誰でも見られる設定に。
 4. Manage → Name and address で名前を `wedding-runner-yocchan` に戻す。
 5. LINEのKeepメモでサムネイルが出るか確認。
+
+## 公開完了（2026-12-16）
+
+最終版を作り直し方式で公開し、https://wedding-runner-yocchan.netlify.app/ で完成。
