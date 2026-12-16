@@ -86,3 +86,9 @@ LINEグループに送るURLを作るための手順です。**パソコン（Wi
 - このURLを知っている人は誰でも遊べる（検索エンジンには載らない設定にしてある）。よっちゃんの呼び名と式場の名前が入っているので、グループ外に広めないようにお願いしておくと安心。
 - LINEは一度読み込んだサムネイルを覚えていることがある。サムネイルを変えた後に古い画像が出るときは、時間をおくか、URLの最後に `?v=2` を付けて送ると新しく読み込まれる。
 - 結婚式が終わってしばらくしたら、Netlifyでプロジェクトを削除すれば公開を止められる（「Project configuration」→「General」→ 一番下の「Delete project」）。
+
+## 進捗（2026-12-16）
+
+- 1回目の公開済み。プロジェクト名を変更し、公開URLは **https://wedding-runner-yocchan.netlify.app/**。
+- 最終版（og:image・og:url・共有URLをこのURLで設定）を `release/wedding-runner.zip` として作成。
+- 差し替え方法（新しいNetlify画面）: 「Deploys」タブは無く、「Agent」タブの「Versions」や画面上部の「↑」ボタンから新しい版を置く形と思われる。**`app.netlify.com/drop` には置かない**（別URLのサイトができる）。
