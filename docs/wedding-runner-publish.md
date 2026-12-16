@@ -92,3 +92,14 @@ LINEグループに送るURLを作るための手順です。**パソコン（Wi
 - 1回目の公開済み。プロジェクト名を変更し、公開URLは **https://wedding-runner-yocchan.netlify.app/**。
 - 最終版（og:image・og:url・共有URLをこのURLで設定）を `release/wedding-runner.zip` として作成。
 - 差し替え方法（新しいNetlify画面）: 「Deploys」タブは無く、「Agent」タブの「Versions」や画面上部の「↑」ボタンから新しい版を置く形と思われる。**`app.netlify.com/drop` には置かない**（別URLのサイトができる）。
+
+## 差し替え方法の結論（2026-12-16）
+
+新しいNetlify画面の「Versions」の入力欄はAIエージェント（Codex）へのチャット欄で、フォルダを置くと「フォルダは不可、ファイルかzipを」と表示される。ここにzipを入れるとAIの作業として扱われるおそれがあるため**使わない**。
+
+代わりに、確実に動いた「Drop」で作り直す:
+1. 古いプロジェクト（wedding-runner-yocchan）を削除する（Manage → 一番下の Delete project）。これで名前が空く。
+2. `app.netlify.com/drop` に最終版の `wedding-runner` フォルダを置く。
+3. Manage → Who can see it を誰でも見られる設定に。
+4. Manage → Name and address で名前を `wedding-runner-yocchan` に戻す。
+5. LINEのKeepメモでサムネイルが出るか確認。
