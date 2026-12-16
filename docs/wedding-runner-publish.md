@@ -36,6 +36,8 @@ LINEグループに送るURLを作るための手順です。**パソコン（Wi
 3. 数秒〜数十秒で完了し、`https://（ランダムな英単語）.netlify.app` のようなURLが表示される。
 4. そのURLを開いて、ゲームが動くことを確認する。
 
+> 2026-12-16 確認（Manage画面）: 「Name and address」で名前を変更。**「Who can see it」が初期設定で「Private · only you」（自分しか見られない）になっているので、誰でも見られる設定（Public / Anyone）に変える必要がある**。変えないと友達がURLを開けない。
+>
 > 2026-12-16 確認: 置いた直後は「Agent」タブ（AIに頼んでサイトを作り変える画面）が開く。上部に「● Live」、「Dropped files … Online」と出ていれば公開成功。下の入力欄（Ask an agent…）と「Upgrade」は使わなくてよい。名前の変更や管理は「Manage」タブから。
 
 ## 手順3: URLを分かりやすい名前に変える
